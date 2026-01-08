@@ -1,0 +1,342 @@
+﻿@using MorgueManager.Core.DTOs
+@using MorgueManager.Core.Interfaces.Services
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@inject ITourService TourService
+@inject TourStateService TourState
+@inject AuthStateService AuthState
+@implements IAsyncDisposable
+
+@if (TourState.IsTourActive && TourState.CurrentStep != null)
+{
+    <div class="tour-overlay @(showOverlay ? "" : "tour-fade-exit-active")" @onclick="HandleOverlayClick"></div>
+    
+    <div class="tour-popover" id="tour-popover" style="@GetPopoverStyle()">
+        <!-- Close button -->
+        <button class="tour-close" @onclick="HandleSkip" title="Đóng (Esc)">✕</button>
+
+        <!-- Header -->
+        <div class="tour-header">
+            <span class="tour-icon">@TourState.CurrentStep.Icon</span>
+            <h3 class="tour-title">@TourState.CurrentStep.Title</h3>
+            <span class="tour-progress">@(TourState.CurrentStepIndex + 1)/@TourState.CurrentTour!.TotalSteps</span>
+        </div>
+
+        <!-- Progress dots -->
+        <div class="tour-progress-dots">
+            @for (int i = 0; i < TourState.CurrentTour!.TotalSteps; i++)
+            {
+                int index = i;
+                <div class="tour-progress-dot @(index == TourState.CurrentStepIndex ? "active" : "")" 
+                     @onclick="() => HandleStepClick(index)"></div>
+            }
+        </div>
+
+        <!-- Body -->
+        <div class="tour-body">
+            <p class="tour-description">@TourState.CurrentStep.Description</p>
+            
+            @if (!string.IsNullOrEmpty(TourState.CurrentStep.ImageUrl))
+            {
+                <img src="@TourState.CurrentStep.ImageUrl" alt="Tour step" class="tour-image" />
+            }
+        </div>
+
+        <!-- Footer -->
+        <div class="tour-footer">
+            @if (!TourState.IsFirstStep)
+            {
+                <button class="tour-btn tour-btn-secondary" @onclick="HandlePrevious">
+                    @TourState.CurrentStep.PreviousButtonText
+                </button>
+            }
+
+            @if (TourState.CurrentStep.ShowSkipButton)
+            {
+                <button class="tour-btn tour-btn-skip" @onclick="HandleSkip">
+                    Bỏ qua
+                </button>
+            }
+
+            <button class="tour-btn tour-btn-primary" @onclick="HandleNext">
+                @(TourState.IsLastStep ? "Hoàn thành ✓" : TourState.CurrentStep.NextButtonText)
+            </button>
+        </div>
+
+        @if (TourState.IsLastStep)
+        {
+            <div class="tour-checkbox">
+                <input type="checkbox" id="tour-never-show" @bind="neverShowAgain" />
+                <label for="tour-never-show">Không hiển thị lại hướng dẫn này</label>
+            </div>
+        }
+
+        <!-- Keyboard hints -->
+        <div class="tour-keyboard-hint">
+            <span><span class="tour-kbd">←</span> Trước</span>
+            <span><span class="tour-kbd">→</span> Tiếp</span>
+            <span><span class="tour-kbd">Esc</span> Đóng</span>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string ModuleName { get; set; } = string.Empty;
+    [Parameter] public bool AutoStart { get; set; } = false;
+    [Parameter] public EventCallback OnTourCompleted { get; set; }
+    [Parameter] public EventCallback OnTourSkipped { get; set; }
+
+    private bool showOverlay = false;
+    private bool neverShowAgain = false;
+    private DotNetObjectReference<ProductTour>? dotNetRef;
+    private string currentHighlightedElement = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Subscribe to tour state changes
+        TourState.OnTourStateChanged += HandleTourStateChanged;
+        TourState.OnStepChanged += HandleStepChanged;
+        TourState.OnTourCompleted += HandleTourCompleted;
+        TourState.OnTourSkipped += HandleTourSkipped;
+
+        // Auto-start if requested
+        if (AutoStart && !string.IsNullOrEmpty(ModuleName))
+        {
+            await StartTourAsync();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            dotNetRef = DotNetObjectReference.Create(this);
+            
+            // Setup keyboard listener
+            await JS.InvokeVoidAsync("TourHelper.addKeyboardListener", dotNetRef, nameof(HandleKeyPress));
+        }
+
+        // Highlight current element if tour is active
+        if (TourState.IsTourActive && TourState.CurrentStep != null)
+        {
+            await HighlightCurrentElement();
+        }
+    }
+
+    private async Task StartTourAsync()
+    {
+        try
+        {
+            if (AuthState.CurrentUser == null) return;
+
+            // Check if should show tour
+            var shouldShowResult = await TourService.ShouldShowTourAsync(AuthState.CurrentUser.Id, ModuleName);
+            if (!shouldShowResult.Success || !shouldShowResult.Data)
+                return;
+
+            // Start tour
+            var result = await TourService.StartTourAsync(
+                AuthState.CurrentUser.Id,
+                new StartTourRequest { ModuleName = ModuleName, ForceRestart = false }
+            );
+
+            if (result.Success && result.Data?.Tour != null)
+            {
+                TourState.StartTour(result.Data.Tour, result.Data.Progress?.CurrentStep ?? 0);
+                showOverlay = true;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error starting tour: {ex.Message}");
+        }
+    }
+
+    private async Task HandleNext()
+    {
+        if (TourState.IsLastStep)
+        {
+            await CompleteTourAsync();
+        }
+        else
+        {
+            TourState.NextStep();
+            await UpdateProgressAsync();
+        }
+    }
+
+    private async Task HandlePrevious()
+    {
+        TourState.PreviousStep();
+        await UpdateProgressAsync();
+    }
+
+    private async Task HandleSkip()
+    {
+        if (AuthState.CurrentUser != null)
+        {
+            await TourService.SkipTourAsync(AuthState.CurrentUser.Id, ModuleName, neverShowAgain);
+        }
+        
+        TourState.SkipTour();
+        await OnTourSkipped.InvokeAsync();
+        await CleanupAsync();
+    }
+
+    private async Task HandleStepClick(int stepIndex)
+    {
+        TourState.GoToStep(stepIndex);
+        await UpdateProgressAsync();
+    }
+
+    private void HandleOverlayClick()
+    {
+        // Optional: close tour khi click vào overlay
+        // await HandleSkip();
+    }
+
+    private async Task CompleteTourAsync()
+    {
+        if (AuthState.CurrentUser != null)
+        {
+            var request = new UpdateTourProgressRequest
+            {
+                ModuleName = ModuleName,
+                StepNumber = TourState.CurrentStepIndex + 1,
+                IsCompleted = true,
+                NeverShowAgain = neverShowAgain
+            };
+
+            await TourService.UpdateProgressAsync(AuthState.CurrentUser.Id, request);
+        }
+
+        TourState.CompleteTour();
+        await OnTourCompleted.InvokeAsync();
+        await CleanupAsync();
+    }
+
+    private async Task UpdateProgressAsync()
+    {
+        if (AuthState.CurrentUser != null && TourState.CurrentStep != null)
+        {
+            var request = new UpdateTourProgressRequest
+            {
+                ModuleName = ModuleName,
+                StepNumber = TourState.CurrentStepIndex + 1,
+                IsCompleted = false,
+                NeverShowAgain = false
+            };
+
+            await TourService.UpdateProgressAsync(AuthState.CurrentUser.Id, request);
+        }
+    }
+
+    private async Task HighlightCurrentElement()
+    {
+        try
+        {
+            // Remove previous highlight
+            if (!string.IsNullOrEmpty(currentHighlightedElement))
+            {
+                await JS.InvokeVoidAsync("TourHelper.removeHighlight", currentHighlightedElement);
+            }
+
+            // Highlight new element
+            if (!string.IsNullOrEmpty(TourState.CurrentStep?.TargetElementId))
+            {
+                var success = await JS.InvokeAsync<bool>("TourHelper.highlightElement", TourState.CurrentStep.TargetElementId);
+                if (success)
+                {
+                    currentHighlightedElement = TourState.CurrentStep.TargetElementId;
+                }
+            }
+            else
+            {
+                currentHighlightedElement = string.Empty;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error highlighting element: {ex.Message}");
+        }
+    }
+
+    private async Task CleanupAsync()
+    {
+        try
+        {
+            showOverlay = false;
+            
+            if (!string.IsNullOrEmpty(currentHighlightedElement))
+            {
+                await JS.InvokeVoidAsync("TourHelper.removeHighlight", currentHighlightedElement);
+                currentHighlightedElement = string.Empty;
+            }
+
+            await JS.InvokeVoidAsync("TourHelper.unlockScroll");
+            StateHasChanged();
+        }
+        catch { }
+    }
+
+    private string GetPopoverStyle()
+    {
+        // Basic center positioning, sẽ được cải thiện với JS positioning
+        return "top: 50%; left: 50%; transform: translate(-50%, -50%);";
+    }
+
+    [JSInvokable]
+    public async Task HandleKeyPress(string key, int keyCode)
+    {
+        if (!TourState.IsTourActive) return;
+
+        switch (key)
+        {
+            case "Escape":
+                await HandleSkip();
+                break;
+            case "ArrowRight":
+                if (!TourState.IsLastStep)
+                    await HandleNext();
+                break;
+            case "ArrowLeft":
+                if (!TourState.IsFirstStep)
+                    await HandlePrevious();
+                break;
+        }
+    }
+
+    private void HandleTourStateChanged()
+    {
+        StateHasChanged();
+    }
+
+    private async void HandleStepChanged(int stepIndex)
+    {
+        await HighlightCurrentElement();
+        StateHasChanged();
+    }
+
+    private void HandleTourCompleted()
+    {
+        // Tour completed event
+    }
+
+    private void HandleTourSkipped()
+    {
+        // Tour skipped event
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        TourState.OnTourStateChanged -= HandleTourStateChanged;
+        TourState.OnStepChanged -= HandleStepChanged;
+        TourState.OnTourCompleted -= HandleTourCompleted;
+        TourState.OnTourSkipped -= HandleTourSkipped;
+
+        await CleanupAsync();
+        
+        dotNetRef?.Dispose();
+    }
+}

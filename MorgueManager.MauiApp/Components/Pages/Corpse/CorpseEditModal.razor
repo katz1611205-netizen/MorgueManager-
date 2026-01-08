@@ -1,0 +1,915 @@
+﻿@namespace MorgueManager.MauiApp.Components.Pages.Corpse
+@inject ICorpseService CorpseService
+@inject IStorageService StorageService
+@inject ToastService Toast
+
+<div class="modal-overlay">
+    <div class="modal-content edit-modal" @onclick:stopPropagation>
+        <div class="modal-header">
+            <h3>@(CorpseId == 0 ? "➕ Tiếp nhận Thi thể mới" : "✏️ Chỉnh sửa thông tin")</h3>
+            <button class="close-btn" @onclick="OnClose">✕</button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="modal-body loading">
+                <div class="loading-spinner"></div>
+                <p>Đang tải...</p>
+            </div>
+        }
+        else
+        {
+            <EditForm Model="@formModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+                
+                <div class="modal-body">
+                    <!-- Tabs -->
+                    <div class="form-tabs">
+                        <button type="button" class="tab-btn @(activeTab == 0 ? "active" : "")" @onclick="() => activeTab = 0">
+                            👤 Thông tin cơ bản
+                        </button>
+                        <button type="button" class="tab-btn @(activeTab == 1 ? "active" : "")" @onclick="() => activeTab = 1">
+                            🏥 Lưu trữ & Y tế
+                        </button>
+                        <button type="button" class="tab-btn @(activeTab == 2 ? "active" : "")" @onclick="() => activeTab = 2">
+                            👨‍👩‍👧 Thân nhân
+                        </button>
+                        <button type="button" class="tab-btn @(activeTab == 3 ? "active" : "")" @onclick="() => activeTab = 3">
+                            📷 Hình ảnh
+                        </button>
+                    </div>
+
+                    <!-- Tab 0: Thông tin cơ bản -->
+                    <div class="tab-content" style="display: @(activeTab == 0 ? "block" : "none")">
+                        <div class="form-row">
+                            <div class="form-group required">
+                                <label>Họ và tên</label>
+                                <input type="text" class="form-control" @bind="formModel.FullName" placeholder="Nhập họ tên đầy đủ" required />
+                                <ValidationMessage For="@(() => formModel.FullName)" />
+                            </div>
+                        </div>
+
+                        <div class="form-row two-cols">
+                            <div class="form-group required">
+                                <label>Giới tính</label>
+                                <select class="form-control" @bind="formModel.Gender" required>
+                                    <option value="@Gender.Male">Nam</option>
+                                    <option value="@Gender.Female">Nữ</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Tuổi</label>
+                                <input type="number" class="form-control" @bind="formModel.Age" placeholder="Tuổi" min="0" max="150" />
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Số CCCD</label>
+                                <input type="text" class="form-control" @bind="formModel.IdentityNumber" placeholder="Số căn cước công dân" />
+                            </div>
+                        </div>
+
+                        @if (CorpseId == 0)
+                        {
+                            <div class="form-row">
+                                <div class="form-group required">
+                                    <label>Thời gian tiếp nhận</label>
+                                    <input type="datetime-local" class="form-control" @bind="receptionTime" required />
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Tab 1: Lưu trữ & Y tế -->
+                    <div class="tab-content" style="display: @(activeTab == 1 ? "block" : "none")">
+                        @if (CorpseId == 0)
+                        {
+                            <div class="form-row">
+                                <div class="form-group required">
+                                    <label>Vị trí lưu trữ</label>
+                                    <select class="form-control" @bind="formModel.StorageId" required>
+                                        <option value="">-- Chọn ngăn lạnh --</option>
+                                        @if (availableStorages != null && availableStorages.Any())
+                                        {
+                                            @foreach (var storage in availableStorages)
+                                            {
+                                                <option value="@storage.Id">@storage.LocationCode</option>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <option value="" disabled>⚠️ Không có ngăn trống</option>
+                                        }
+                                    </select>
+                                    @if (availableStorages == null || !availableStorages.Any())
+                                    {
+                                        <span class="form-hint error-hint">⚠️ Hiện tại không có ngăn lạnh trống. Vui lòng giải phóng ngăn hoặc thêm ngăn mới.</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <div class="form-row">
+                            <div class="form-group required">
+                                <label>Thời gian tử vong</label>
+                                <input type="datetime-local" class="form-control" @bind="deathTime" 
+                                       max="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" required />
+                                <span class="form-hint">Thời gian tử vong không được trong tương lai</span>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group required">
+                                <label>Nguyên nhân tử vong</label>
+                                <input type="text" class="form-control" @bind="formModel.CauseOfDeath" placeholder="Nguyên nhân tử vong" required />
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Cảnh báo y tế</label>
+                                <input type="text" class="form-control" @bind="formModel.HealthTags" placeholder="VD: HIV, Viêm gan B..." />
+                                <span class="form-hint">Các cảnh báo y tế đặc biệt</span>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Ghi chú</label>
+                                <textarea class="form-control" rows="3" @bind="formModel.Notes" placeholder="Ghi chú thêm..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 2: Thân nhân -->
+                    <div class="tab-content" style="display: @(activeTab == 2 ? "block" : "none")">
+                        <div class="form-row">
+                            <div class="form-group required">
+                                <label>Họ tên thân nhân</label>
+                                <input type="text" class="form-control" @bind="formModel.RelativeName" placeholder="Họ tên người thân" required />
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group required">
+                                <label>Số điện thoại</label>
+                                <input type="tel" class="form-control" @bind="formModel.RelativePhone" placeholder="Số điện thoại liên hệ" required />
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Địa chỉ</label>
+                                <textarea class="form-control" rows="2" @bind="formModel.RelativeAddress" placeholder="Địa chỉ thân nhân"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Tài sản cá nhân</label>
+                                <textarea class="form-control" rows="3" @bind="formModel.PersonalBelongings" placeholder="Liệt kê tài sản cá nhân đi kèm..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Hình ảnh -->
+                    <div class="tab-content" style="display: @(activeTab == 3 ? "block" : "none")">
+                        <div class="image-upload-section">
+                            <div class="image-preview-container">
+                                @if (!string.IsNullOrEmpty(selectedImageBase64))
+                                {
+                                    <div class="image-preview">
+                                        <img src="@selectedImageBase64" alt="Hình ảnh thi thể" />
+                                        <button type="button" class="remove-image-btn" @onclick="RemoveImage" title="Xóa hình">
+                                            ✕
+                                        </button>
+                                    </div>
+                                }
+                                else if (!string.IsNullOrEmpty(formModel.ImagePath))
+                                {
+                                    <div class="image-preview">
+                                        <img src="@formModel.ImagePath" alt="Hình ảnh thi thể" />
+                                        <button type="button" class="remove-image-btn" @onclick="RemoveImage" title="Xóa hình">
+                                            ✕
+                                        </button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="image-placeholder">
+                                        <span class="placeholder-icon">📷</span>
+                                        <span class="placeholder-text">Chưa có hình ảnh</span>
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="image-upload-actions">
+                                <button type="button" class="btn btn-secondary" @onclick="SelectImageFromGallery" disabled="@isUploadingImage">
+                                    🖼️ Chọn từ thư viện
+                                </button>
+                                <button type="button" class="btn btn-secondary" @onclick="TakePhoto" disabled="@isUploadingImage">
+                                    📸 Chụp ảnh
+                                </button>
+                            </div>
+
+                            @if (isUploadingImage)
+                            {
+                                <div class="upload-progress">
+                                    <div class="loading-spinner" style="width: 20px; height: 20px;"></div>
+                                    <span>Đang xử lý hình ảnh...</span>
+                                </div>
+                            }
+
+                            <div class="image-hints">
+                                <p>💡 <strong>Lưu ý:</strong></p>
+                                <ul>
+                                    <li>Hình ảnh nên rõ ràng, đủ sáng</li>
+                                    <li>Kích thước tối đa: 5MB</li>
+                                    <li>Định dạng hỗ trợ: JPG, PNG</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(errorMessage))
+                    {
+                        <div class="error-message">
+                            ❌ @errorMessage
+                        </div>
+                    }
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="OnClose">
+                        Hủy
+                    </button>
+                    <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <div class="loading-spinner" style="width: 16px; height: 16px; border-width: 2px;"></div>
+                            <span>Đang lưu...</span>
+                        }
+                        else
+                        {
+                            <span>💾 @(CorpseId == 0 ? "Tiếp nhận" : "Cập nhật")</span>
+                        }
+                    </button>
+                </div>
+            </EditForm>
+        }
+    </div>
+</div>
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+    }
+
+    .edit-modal {
+        background: #1e293b;
+        border-radius: 16px;
+        border: 1px solid #334155;
+        max-width: 900px;
+        width: 100%;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 18px;
+        color: #f8fafc;
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 20px;
+        cursor: pointer;
+    }
+
+    .modal-body {
+        padding: 24px;
+        overflow-y: auto;
+        flex: 1;
+    }
+
+    .modal-body.loading {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 200px;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid #334155;
+    }
+
+    /* Tabs */
+    .form-tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 24px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid #334155;
+        flex-wrap: wrap;
+    }
+
+    .tab-btn {
+        padding: 10px 16px;
+        background: transparent;
+        border: 1px solid #475569;
+        border-radius: 8px;
+        color: #94a3b8;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .tab-btn:hover {
+        border-color: #4f46e5;
+        color: #f8fafc;
+    }
+
+    .tab-btn.active {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: white;
+    }
+
+    /* Form */
+    .form-row {
+        margin-bottom: 20px;
+    }
+
+    .form-row.two-cols {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+
+    .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .form-group.required label::after {
+        content: " *";
+        color: #ef4444;
+    }
+
+    .form-group label {
+        font-size: 13px;
+        color: #94a3b8;
+        font-weight: 500;
+    }
+
+    .form-control {
+        padding: 12px 14px;
+        background: #334155;
+        border: 1px solid #475569;
+        border-radius: 10px;
+        color: #f8fafc;
+        font-size: 14px;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #4f46e5;
+    }
+
+    .form-control:invalid {
+        border-color: #ef4444;
+    }
+
+    textarea.form-control {
+        resize: vertical;
+    }
+
+    select.form-control {
+        cursor: pointer;
+    }
+
+    .form-hint {
+        font-size: 11px;
+        color: #64748b;
+    }
+
+    .form-hint.error-hint {
+        color: #f59e0b;
+        background: rgba(245, 158, 11, 0.1);
+        padding: 8px 12px;
+        border-radius: 6px;
+        margin-top: 4px;
+    }
+
+    .error-message {
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid #ef4444;
+        border-radius: 8px;
+        padding: 12px;
+        color: #ef4444;
+        font-size: 13px;
+        margin-top: 16px;
+    }
+
+    /* Image Upload Section */
+    .image-upload-section {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    .image-preview-container {
+        display: flex;
+        justify-content: center;
+    }
+
+    .image-preview {
+        position: relative;
+        width: 280px;
+        height: 280px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 2px solid #475569;
+    }
+
+    .image-preview img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .remove-image-btn {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: rgba(239, 68, 68, 0.9);
+        border: none;
+        color: white;
+        font-size: 16px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+    }
+
+    .remove-image-btn:hover {
+        background: #ef4444;
+        transform: scale(1.1);
+    }
+
+    .image-placeholder {
+        width: 280px;
+        height: 280px;
+        border: 2px dashed #475569;
+        border-radius: 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: #334155;
+    }
+
+    .placeholder-icon {
+        font-size: 48px;
+        opacity: 0.5;
+    }
+
+    .placeholder-text {
+        color: #64748b;
+        font-size: 14px;
+    }
+
+    .image-upload-actions {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+    }
+
+    .upload-progress {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 12px;
+        background: rgba(79, 70, 229, 0.1);
+        border-radius: 8px;
+        color: #a5b4fc;
+        font-size: 13px;
+    }
+
+    .image-hints {
+        background: rgba(245, 158, 11, 0.1);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        border-radius: 10px;
+        padding: 14px 18px;
+        font-size: 13px;
+        color: #fbbf24;
+    }
+
+    .image-hints p {
+        margin: 0 0 8px 0;
+    }
+
+    .image-hints ul {
+        margin: 0;
+        padding-left: 20px;
+    }
+
+    .image-hints li {
+        margin: 4px 0;
+        color: #94a3b8;
+    }
+</style>
+
+@code {
+    [Parameter] public int CorpseId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private CreateCorpseRequest formModel = new();
+    private List<StorageSimpleDto> availableStorages = new();
+    
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private bool isUploadingImage = false;
+    private string? errorMessage;
+    private int activeTab = 0;
+    
+    private DateTime receptionTime = DateTime.Now;
+    private DateTime? deathTime;
+    
+    // Image handling
+    private string? selectedImageBase64;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            // Load available storages
+            var storageResult = await StorageService.GetAvailableStoragesAsync();
+            if (storageResult.Success && storageResult.Data != null)
+            {
+                availableStorages = storageResult.Data;
+                
+                // ✅ ADD DEBUG LOG
+                System.Diagnostics.Debug.WriteLine($"✅ Loaded {availableStorages.Count} available storages");
+            }
+            else
+            {
+                // ✅ ADD ERROR LOG
+                System.Diagnostics.Debug.WriteLine($"❌ Failed to load storages: {storageResult.Message}");
+                errorMessage = $"Không thể tải danh sách ngăn lạnh: {storageResult.Message}";
+            }
+
+            // If editing, load existing data
+            if (CorpseId > 0)
+            {
+                var result = await CorpseService.GetCorpseDetailAsync(CorpseId);
+                if (result.Success && result.Data != null)
+                {
+                    var detail = result.Data;
+                    formModel = new CreateCorpseRequest
+                    {
+                        FullName = detail.FullName,
+                        Gender = detail.Gender == "Nam" ? Gender.Male : Gender.Female,
+                        IdentityNumber = detail.IdentityNumber,
+                        Age = detail.Age,
+                        CauseOfDeath = detail.CauseOfDeath,
+                        HealthTags = detail.HealthTags,
+                        Notes = detail.Notes,
+                        RelativeName = detail.RelativeName,
+                        RelativePhone = detail.RelativePhone,
+                        RelativeAddress = detail.RelativeAddress,
+                        PersonalBelongings = detail.BelongingsInfo,
+                        ImagePath = detail.ImagePath
+                    };
+                    deathTime = detail.DeathTime;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Lỗi tải dữ liệu: {ex.Message}";
+            System.Diagnostics.Debug.WriteLine($"❌ Exception loading data: {ex}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SelectImageFromGallery()
+    {
+        try
+        {
+            isUploadingImage = true;
+            StateHasChanged();
+
+            // Use FilePicker with image file types instead of obsolete PickPhotoAsync
+            var customFileType = new FilePickerFileType(
+                new Dictionary<DevicePlatform, IEnumerable<string>>
+                {
+                    { DevicePlatform.iOS, new[] { "public.image" } },
+                    { DevicePlatform.Android, new[] { "image/*" } },
+                    { DevicePlatform.WinUI, new[] { ".jpg", ".jpeg", ".png", ".gif", ".bmp" } },
+                    { DevicePlatform.macOS, new[] { "public.image" } }
+                });
+
+            var options = new PickOptions
+            {
+                PickerTitle = "Chọn hình ảnh thi thể",
+                FileTypes = customFileType
+            };
+
+            var result = await FilePicker.Default.PickAsync(options);
+
+            if (result != null)
+            {
+                await ProcessSelectedFile(result);
+            }
+        }
+        catch (FeatureNotSupportedException)
+        {
+            Toast.ShowError("Thiết bị không hỗ trợ chọn ảnh");
+        }
+        catch (PermissionException)
+        {
+            Toast.ShowError("Cần cấp quyền truy cập thư viện ảnh");
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi chọn ảnh: {ex.Message}");
+        }
+        finally
+        {
+            isUploadingImage = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task TakePhoto()
+    {
+        try
+        {
+            isUploadingImage = true;
+            StateHasChanged();
+
+            if (!MediaPicker.Default.IsCaptureSupported)
+            {
+                Toast.ShowError("Thiết bị không hỗ trợ chụp ảnh");
+                return;
+            }
+
+            var result = await MediaPicker.Default.CapturePhotoAsync();
+
+            if (result != null)
+            {
+                await ProcessSelectedImage(result);
+            }
+        }
+        catch (FeatureNotSupportedException)
+        {
+            Toast.ShowError("Thiết bị không hỗ trợ camera");
+        }
+        catch (PermissionException)
+        {
+            Toast.ShowError("Cần cấp quyền sử dụng camera");
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi chụp ảnh: {ex.Message}");
+        }
+        finally
+        {
+            isUploadingImage = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ProcessSelectedFile(FileResult file)
+    {
+        try
+        {
+            // Check file size (max 5MB)
+            using var stream = await file.OpenReadAsync();
+            if (stream.Length > 5 * 1024 * 1024)
+            {
+                Toast.ShowError("Hình ảnh quá lớn. Kích thước tối đa là 5MB");
+                return;
+            }
+
+            // Read and convert to base64
+            using var memoryStream = new MemoryStream();
+            await stream.CopyToAsync(memoryStream);
+            var bytes = memoryStream.ToArray();
+            var base64 = Convert.ToBase64String(bytes);
+            
+            // Determine mime type
+            var extension = Path.GetExtension(file.FileName).ToLower();
+            var mimeType = extension switch
+            {
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png" => "image/png",
+                ".gif" => "image/gif",
+                ".bmp" => "image/bmp",
+                _ => "image/jpeg"
+            };
+
+            selectedImageBase64 = $"data:{mimeType};base64,{base64}";
+            formModel.ImagePath = selectedImageBase64;
+            
+            Toast.ShowSuccess("Đã chọn hình ảnh");
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi xử lý hình ảnh: {ex.Message}");
+        }
+    }
+
+    private async Task ProcessSelectedImage(FileResult photo)
+    {
+        await ProcessSelectedFile(photo);
+    }
+
+    private void RemoveImage()
+    {
+        selectedImageBase64 = null;
+        formModel.ImagePath = null;
+        Toast.ShowInfo("Đã xóa hình ảnh");
+    }
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+
+        // Validate required fields for new corpse
+        if (CorpseId == 0)
+        {
+            if (string.IsNullOrWhiteSpace(formModel.FullName))
+            {
+                errorMessage = "Vui lòng nhập họ tên";
+                activeTab = 0;
+                return;
+            }
+
+            if (!formModel.StorageId.HasValue || formModel.StorageId.Value == 0)
+            {
+                errorMessage = "Vui lòng chọn vị trí lưu trữ";
+                activeTab = 1;
+                return;
+            }
+
+            if (!deathTime.HasValue)
+            {
+                errorMessage = "Vui lòng nhập thời gian tử vong";
+                activeTab = 1;
+                return;
+            }
+
+            // Validate death time not in future
+            if (deathTime.Value > DateTime.Now)
+            {
+                errorMessage = "Thời gian tử vong không được trong tương lai";
+                activeTab = 1;
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(formModel.CauseOfDeath))
+            {
+                errorMessage = "Vui lòng nhập nguyên nhân tử vong";
+                activeTab = 1;
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(formModel.RelativeName))
+            {
+                errorMessage = "Vui lòng nhập họ tên thân nhân";
+                activeTab = 2;
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(formModel.RelativePhone))
+            {
+                errorMessage = "Vui lòng nhập số điện thoại thân nhân";
+                activeTab = 2;
+                return;
+            }
+        }
+        else
+        {
+            // Validate for update
+            if (string.IsNullOrWhiteSpace(formModel.FullName))
+            {
+                errorMessage = "Vui lòng nhập họ tên";
+                activeTab = 0;
+                return;
+            }
+
+            if (deathTime.HasValue && deathTime.Value > DateTime.Now)
+            {
+                errorMessage = "Thời gian tử vong không được trong tương lai";
+                activeTab = 1;
+                return;
+            }
+        }
+
+        isSaving = true;
+        try
+        {
+            if (CorpseId == 0)
+            {
+                // Create new
+                formModel.ReceptionTime = receptionTime;
+                formModel.DeathTime = deathTime;
+                
+                var result = await CorpseService.CreateCorpseAsync(formModel);
+                if (result.Success)
+                {
+                    Toast.ShowSuccess("Tiếp nhận thi thể thành công");
+                    await OnSaved.InvokeAsync();
+                }
+                else
+                {
+                    errorMessage = result.Message ?? "Lỗi tạo mới";
+                }
+            }
+            else
+            {
+                // Update existing
+                var updateRequest = new UpdateCorpseRequest
+                {
+                    Id = CorpseId,
+                    FullName = formModel.FullName,
+                    Gender = formModel.Gender,
+                    Age = formModel.Age,
+                    IdentityNumber = formModel.IdentityNumber,
+                    CauseOfDeath = formModel.CauseOfDeath,
+                    HealthTags = formModel.HealthTags,
+                    DeathTime = deathTime,
+                    RelativeName = formModel.RelativeName,
+                    RelativePhone = formModel.RelativePhone,
+                    RelativeAddress = formModel.RelativeAddress,
+                    BelongingsInfo = formModel.PersonalBelongings,
+                    Notes = formModel.Notes,
+                    ImagePath = formModel.ImagePath
+                };
+
+                var result = await CorpseService.UpdateCorpseAsync(updateRequest);
+                if (result.Success)
+                {
+                    Toast.ShowSuccess("Cập nhật thông tin thành công");
+                    await OnSaved.InvokeAsync();
+                }
+                else
+                {
+                    errorMessage = result.Message ?? "Lỗi cập nhật";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Lỗi: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

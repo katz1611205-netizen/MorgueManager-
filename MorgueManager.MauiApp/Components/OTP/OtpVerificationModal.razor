@@ -1,0 +1,439 @@
+﻿@using MorgueManager.MauiApp.Services
+@inject OtpApiService OtpApiService
+@inject ToastService ToastService
+
+@if (IsVisible)
+{
+    <div class="otp-modal-overlay" @onclick="Close">
+        <div class="otp-modal-content" @onclick:stopPropagation="true">
+            <div class="otp-modal-header">
+                <h3>🔐 Xác Thực OTP</h3>
+                @if (IsProcessing)
+                {
+                    <button class="close-btn" disabled>×</button>
+                }
+                else
+                {
+                    <button class="close-btn" @onclick="Close">×</button>
+                }
+            </div>
+
+            <div class="otp-modal-body">
+                <p class="otp-instruction">
+                    Mã OTP đã được gửi đến email: <strong>@Email</strong>
+                </p>
+
+                <OtpInput 
+                    @ref="otpInputRef"
+                    OnOtpComplete="HandleOtpComplete"
+                    OnOtpChanged="HandleOtpChanged"
+                    IsDisabled="IsProcessing"
+                    IsError="hasError"
+                    ErrorMessage="@errorMessage"
+                    ShowTimer="true"
+                    ExpiryMinutes="5" />
+
+                <div class="otp-actions">
+                    @if (canResend)
+                    {
+                        <button class="btn-link" @onclick="ResendOtp" disabled="@IsProcessing.ToString().ToLower()">
+                            🔄 Gửi lại mã OTP
+                        </button>
+                    }
+                    else
+                    {
+                        <span class="resend-timer">
+                            Gửi lại sau @resendCountdown giây
+                        </span>
+                    }
+                </div>
+
+                @if (IsProcessing)
+                {
+                    <div class="processing-indicator">
+                        <div class="spinner"></div>
+                        <span>Đang xử lý...</span>
+                    </div>
+                }
+            </div>
+
+            <div class="otp-modal-footer">
+                @if (IsProcessing)
+                {
+                    <button class="btn-secondary" disabled>
+                        Hủy
+                    </button>
+                }
+                else
+                {
+                    <button class="btn-secondary" @onclick="Close">
+                        Hủy
+                    </button>
+                }
+                
+                @if (canSubmit && !IsProcessing)
+                {
+                    <button class="btn-primary" @onclick="SubmitOtp">
+                        <span>Xác nhận</span>
+                    </button>
+                }
+                else
+                {
+                    <button class="btn-primary" disabled>
+                        @if (IsProcessing)
+                        {
+                            <span>Đang xác thực...</span>
+                        }
+                        else
+                        {
+                            <span>Xác nhận</span>
+                        }
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public string Email { get; set; } = string.Empty;
+    [Parameter] public string Purpose { get; set; } = "Login";
+    [Parameter] public EventCallback<bool> OnVerified { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+
+    private OtpInput? otpInputRef;
+    private bool IsProcessing { get; set; }
+    private bool hasError { get; set; }
+    private string errorMessage { get; set; } = string.Empty;
+    private bool canSubmit { get; set; }
+    private bool canResend { get; set; } = true;
+    private int resendCountdown { get; set; } = 0;
+    private System.Timers.Timer? resendTimer;
+
+    private string currentOtp = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (IsVisible)
+        {
+            hasError = false;
+            errorMessage = string.Empty;
+            canSubmit = false;
+            currentOtp = string.Empty;
+        }
+    }
+
+    private void HandleOtpChanged()
+    {
+        hasError = false;
+        errorMessage = string.Empty;
+        canSubmit = false;
+    }
+
+    private async Task HandleOtpComplete(string otp)
+    {
+        currentOtp = otp;
+        canSubmit = true;
+        await SubmitOtp();
+    }
+
+    private async Task SubmitOtp()
+    {
+        if (!canSubmit || IsProcessing || string.IsNullOrEmpty(currentOtp))
+        {
+            return;
+        }
+
+        IsProcessing = true;
+        hasError = false;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var result = await OtpApiService.ValidateOtpAsync(Email, currentOtp, Purpose);
+
+            if (result.Success)
+            {
+                ToastService.ShowSuccess("Xác thực OTP thành công!");
+                await OnVerified.InvokeAsync(true);
+                await Close();
+            }
+            else
+            {
+                hasError = true;
+                errorMessage = result.Message;
+                
+                if (result.AttemptsRemaining.HasValue && result.AttemptsRemaining.Value > 0)
+                {
+                    ToastService.ShowWarning(result.Message);
+                }
+                else
+                {
+                    ToastService.ShowError(result.Message);
+                }
+
+                otpInputRef?.Clear();
+                currentOtp = string.Empty;
+                canSubmit = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            hasError = true;
+            errorMessage = "Có lỗi xảy ra khi xác thực OTP";
+            ToastService.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private async Task ResendOtp()
+    {
+        if (!canResend || IsProcessing)
+        {
+            return;
+        }
+
+        IsProcessing = true;
+        hasError = false;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var result = await OtpApiService.ResendOtpAsync(Email, Purpose);
+
+            if (result.Success)
+            {
+                ToastService.ShowSuccess("Đã gửi lại mã OTP!");
+                otpInputRef?.Clear();
+                otpInputRef?.ResetTimer();
+                currentOtp = string.Empty;
+                canSubmit = false;
+                StartResendCooldown(60);
+            }
+            else
+            {
+                if (result.RetryAfterSeconds.HasValue)
+                {
+                    StartResendCooldown(result.RetryAfterSeconds.Value);
+                }
+                ToastService.ShowError(result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Lỗi gửi lại OTP: {ex.Message}");
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private void StartResendCooldown(int seconds)
+    {
+        canResend = false;
+        resendCountdown = seconds;
+
+        resendTimer?.Stop();
+        resendTimer = new System.Timers.Timer(1000);
+        resendTimer.Elapsed += async (sender, e) =>
+        {
+            resendCountdown--;
+            if (resendCountdown <= 0)
+            {
+                canResend = true;
+                resendTimer?.Stop();
+            }
+            await InvokeAsync(StateHasChanged);
+        };
+        resendTimer.Start();
+    }
+
+    private async Task Close()
+    {
+        if (!IsProcessing)
+        {
+            await OnClosed.InvokeAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        resendTimer?.Stop();
+        resendTimer?.Dispose();
+    }
+}
+
+<style>
+    .otp-modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 1rem;
+    }
+
+    .otp-modal-content {
+        background: white;
+        border-radius: 12px;
+        max-width: 480px;
+        width: 100%;
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+    }
+
+    .otp-modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 1.5rem;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    .otp-modal-header h3 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        color: #111827;
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        font-size: 28px;
+        color: #6b7280;
+        cursor: pointer;
+        padding: 0;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px;
+        transition: all 0.2s;
+    }
+
+    .close-btn:hover:not(:disabled) {
+        background-color: #f3f4f6;
+        color: #111827;
+    }
+
+    .close-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .otp-modal-body {
+        padding: 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+
+    .otp-instruction {
+        text-align: center;
+        color: #6b7280;
+        margin: 0;
+    }
+
+    .otp-actions {
+        display: flex;
+        justify-content: center;
+    }
+
+    .btn-link {
+        background: none;
+        border: none;
+        color: #3b82f6;
+        cursor: pointer;
+        font-size: 14px;
+        text-decoration: underline;
+        padding: 0.5rem;
+    }
+
+    .btn-link:hover:not(:disabled) {
+        color: #2563eb;
+    }
+
+    .btn-link:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .resend-timer {
+        color: #9ca3af;
+        font-size: 14px;
+    }
+
+    .processing-indicator {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        color: #6b7280;
+        font-size: 14px;
+    }
+
+    .spinner {
+        border: 2px solid #f3f4f6;
+        border-top-color: #3b82f6;
+        border-radius: 50%;
+        width: 20px;
+        height: 20px;
+        animation: spin 0.8s linear infinite;
+    }
+
+    @@keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+
+    .otp-modal-footer {
+        display: flex;
+        gap: 0.75rem;
+        padding: 1.5rem;
+        border-top: 1px solid #e5e7eb;
+        justify-content: flex-end;
+    }
+
+    .btn-secondary, .btn-primary {
+        padding: 0.625rem 1.25rem;
+        border-radius: 6px;
+        font-weight: 500;
+        border: none;
+        cursor: pointer;
+        transition: all 0.2s;
+        font-size: 14px;
+    }
+
+    .btn-secondary {
+        background-color: #f3f4f6;
+        color: #374151;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+        background-color: #e5e7eb;
+    }
+
+    .btn-primary {
+        background-color: #3b82f6;
+        color: white;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+        background-color: #2563eb;
+    }
+
+    .btn-primary:disabled, .btn-secondary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+</style>

@@ -1,0 +1,346 @@
+﻿@page "/otp-demo"
+@using MorgueManager.MauiApp.Services
+@using MorgueManager.MauiApp.Components.OTP
+@inject OtpApiService OtpApiService
+@inject ToastService ToastService
+
+<div class="otp-demo-page">
+    <div class="container">
+        <div class="header">
+            <h2>🔐 OTP Demo - Test Integration</h2>
+            <p class="subtitle">Demo tính năng xác thực OTP qua email</p>
+        </div>
+
+        <div class="demo-card">
+            <h3>Bước 1: Gửi OTP</h3>
+            
+            <div class="form-group">
+                <label>Email nhận OTP</label>
+                @if (isSendingOtp)
+                {
+                    <input 
+                        type="email" 
+                        class="form-control" 
+                        @bind="email" 
+                        placeholder="example@email.com"
+                        readonly />
+                }
+                else
+                {
+                    <input 
+                        type="email" 
+                        class="form-control" 
+                        @bind="email" 
+                        placeholder="example@email.com" />
+                }
+            </div>
+
+            <div class="form-group">
+                <label>Mục đích</label>
+                @if (isSendingOtp)
+                {
+                    <select class="form-control" @bind="purpose" disabled>
+                        <option value="Login">Đăng nhập</option>
+                        <option value="ResetPassword">Đặt lại mật khẩu</option>
+                        <option value="Verification">Xác thực tài khoản</option>
+                    </select>
+                }
+                else
+                {
+                    <select class="form-control" @bind="purpose">
+                        <option value="Login">Đăng nhập</option>
+                        <option value="ResetPassword">Đặt lại mật khẩu</option>
+                        <option value="Verification">Xác thực tài khoản</option>
+                    </select>
+                }
+            </div>
+
+            @if (CanSendOtp())
+            {
+                <button class="btn-primary" @onclick="SendOtp">
+                    @if (isSendingOtp)
+                    {
+                        <span>⏳ Đang gửi...</span>
+                    }
+                    else
+                    {
+                        <span>📧 Gửi mã OTP</span>
+                    }
+                </button>
+            }
+            else
+            {
+                <button class="btn-primary" disabled>
+                    <span>📧 Gửi mã OTP</span>
+                </button>
+            }
+
+            @if (otpSent)
+            {
+                <div class="success-message">
+                    ✅ Mã OTP đã được gửi đến email của bạn!
+                </div>
+            }
+        </div>
+
+        @if (showOtpModal)
+        {
+            <OtpVerificationModal 
+                IsVisible="true"
+                Email="@email"
+                Purpose="@purpose"
+                OnVerified="HandleOtpVerified"
+                OnClosed="HandleModalClosed" />
+        }
+
+        @if (isVerified)
+        {
+            <div class="demo-card verified-card">
+                <div class="verified-icon">🎉</div>
+                <h3>Xác thực thành công!</h3>
+                <p>Email <strong>@email</strong> đã được xác thực bằng OTP.</p>
+                <button class="btn-secondary" @onclick="Reset">
+                    🔄 Thử lại
+                </button>
+            </div>
+        }
+
+        <div class="demo-card info-card">
+            <h4>📋 Thông tin Demo</h4>
+            <ul>
+                <li>OTP có hiệu lực trong <strong>5 phút</strong></li>
+                <li>Tối đa <strong>5 lần thử</strong> xác thực</li>
+                <li>Gửi lại OTP sau <strong>60 giây</strong></li>
+                <li>Giới hạn <strong>3 yêu cầu / 15 phút</strong></li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string email = "";
+    private string purpose = "Login";
+    private bool isSendingOtp = false;
+    private bool otpSent = false;
+    private bool showOtpModal = false;
+    private bool isVerified = false;
+
+    private bool CanSendOtp()
+    {
+        return !string.IsNullOrWhiteSpace(email) 
+            && email.Contains("@") 
+            && !isSendingOtp;
+    }
+
+    private async Task SendOtp()
+    {
+        isSendingOtp = true;
+        otpSent = false;
+
+        try
+        {
+            var result = await OtpApiService.SendOtpAsync(email, purpose);
+
+            if (result.Success)
+            {
+                otpSent = true;
+                showOtpModal = true;
+                ToastService.ShowSuccess(result.Message);
+            }
+            else
+            {
+                ToastService.ShowError(result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            isSendingOtp = false;
+        }
+    }
+
+    private void HandleOtpVerified(bool verified)
+    {
+        if (verified)
+        {
+            isVerified = true;
+            showOtpModal = false;
+        }
+    }
+
+    private void HandleModalClosed()
+    {
+        showOtpModal = false;
+    }
+
+    private void Reset()
+    {
+        email = "";
+        purpose = "Login";
+        otpSent = false;
+        showOtpModal = false;
+        isVerified = false;
+    }
+}
+
+<style>
+    .otp-demo-page {
+        padding: 2rem;
+        min-height: 100vh;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+
+    .container {
+        max-width: 600px;
+        margin: 0 auto;
+    }
+
+    .header {
+        text-align: center;
+        color: white;
+        margin-bottom: 2rem;
+    }
+
+    .header h2 {
+        margin: 0 0 0.5rem 0;
+        font-size: 28px;
+    }
+
+    .subtitle {
+        margin: 0;
+        opacity: 0.9;
+        font-size: 16px;
+    }
+
+    .demo-card {
+        background: white;
+        padding: 2rem;
+        border-radius: 12px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        margin-bottom: 1.5rem;
+    }
+
+    .demo-card h3, .demo-card h4 {
+        margin: 0 0 1.5rem 0;
+        color: #111827;
+    }
+
+    .form-group {
+        margin-bottom: 1.5rem;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 0.5rem;
+        font-weight: 500;
+        color: #374151;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 0.75rem;
+        border: 2px solid #e5e7eb;
+        border-radius: 8px;
+        font-size: 15px;
+        transition: border-color 0.2s;
+        box-sizing: border-box;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #3b82f6;
+    }
+
+    .form-control:disabled {
+        background-color: #f3f4f6;
+        cursor: not-allowed;
+    }
+
+    .btn-primary, .btn-secondary {
+        width: 100%;
+        padding: 0.875rem;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+
+    .btn-primary:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
+
+    .btn-secondary {
+        background-color: #f3f4f6;
+        color: #374151;
+    }
+
+    .btn-secondary:hover {
+        background-color: #e5e7eb;
+    }
+
+    .success-message {
+        margin-top: 1rem;
+        padding: 1rem;
+        background-color: #d1fae5;
+        color: #065f46;
+        border-radius: 8px;
+        border: 1px solid #6ee7b7;
+        font-weight: 500;
+    }
+
+    .verified-card {
+        text-align: center;
+        padding: 3rem 2rem;
+    }
+
+    .verified-icon {
+        font-size: 64px;
+        margin-bottom: 1rem;
+    }
+
+    .verified-card h3 {
+        color: #059669;
+        margin-bottom: 1rem;
+    }
+
+    .verified-card p {
+        color: #6b7280;
+        margin-bottom: 2rem;
+    }
+
+    .info-card {
+        background-color: #fffbeb;
+        border: 2px solid #fde68a;
+    }
+
+    .info-card h4 {
+        color: #92400e;
+    }
+
+    .info-card ul {
+        margin: 0;
+        padding-left: 1.5rem;
+        color: #78350f;
+    }
+
+    .info-card li {
+        margin-bottom: 0.5rem;
+    }
+</style>

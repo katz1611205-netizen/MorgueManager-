@@ -1,0 +1,460 @@
+﻿@namespace MorgueManager.MauiApp.Components.Pages.Corpse
+@inject ICorpseService CorpseService
+@inject ToastService Toast
+
+<div class="modal-overlay" @onclick="OnClose">
+    <div class="modal-content handover-modal" @onclick:stopPropagation>
+        <div class="modal-header">
+            <h3>📤 Bàn giao Thi thể</h3>
+            <button class="close-btn" @onclick="OnClose">✕</button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="modal-body loading">
+                <div class="loading-spinner"></div>
+                <p>Đang tải...</p>
+            </div>
+        }
+        else if (detail == null)
+        {
+            <div class="modal-body error">
+                <p>Không tìm thấy thông tin</p>
+            </div>
+        }
+        else
+        {
+            <div class="modal-body">
+                <!-- Thông tin thi thể -->
+                <div class="info-card">
+                    <div class="info-header">
+                        <div class="info-avatar">
+                            @(detail.FullName.Length > 0 ? detail.FullName[0].ToString().ToUpper() : "?")
+                        </div>
+                        <div class="info-title">
+                            <h4>@detail.FullName</h4>
+                            <span class="info-meta">📍 @detail.StorageLocation • @detail.DaysInStorage ngày lưu trữ</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chi phí -->
+                <div class="cost-card">
+                    <h4>💰 Chi phí thanh toán</h4>
+                    <div class="cost-breakdown">
+                        <div class="cost-row">
+                            <span>Đơn giá lưu trữ:</span>
+                            <span>@detail.PricePerDay.ToString("N0")đ/ngày</span>
+                        </div>
+                        <div class="cost-row">
+                            <span>Số ngày lưu trữ:</span>
+                            <span>@detail.DaysInStorage ngày</span>
+                        </div>
+                        <div class="cost-row total">
+                            <span>Tổng thanh toán:</span>
+                            <span class="total-amount">@detail.TotalCost.ToString("N0")đ</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Thông tin người nhận -->
+                <div class="receiver-section">
+                    <h4>👤 Thông tin người nhận</h4>
+                    
+                    <div class="form-group">
+                        <label>Họ tên người nhận</label>
+                        <input type="text" class="form-control" @bind="receiverName" 
+                               placeholder="Nhập họ tên người nhận" />
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Số CCCD</label>
+                            <input type="text" class="form-control" @bind="receiverIdNumber" 
+                                   placeholder="Số căn cước" />
+                        </div>
+                        <div class="form-group">
+                            <label>Số điện thoại</label>
+                            <input type="tel" class="form-control" @bind="receiverPhone" 
+                                   placeholder="Số điện thoại" />
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Quan hệ với người mất</label>
+                        <select class="form-control" @bind="relationship">
+                            <option value="">-- Chọn quan hệ --</option>
+                            <option value="Vợ/Chồng">Vợ/Chồng</option>
+                            <option value="Con">Con</option>
+                            <option value="Cha/Mẹ">Cha/Mẹ</option>
+                            <option value="Anh/Chị/Em">Anh/Chị/Em</option>
+                            <option value="Họ hàng">Họ hàng</option>
+                            <option value="Khác">Khác</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Ghi chú bàn giao</label>
+                        <textarea class="form-control" rows="2" @bind="handoverNotes" 
+                                  placeholder="Ghi chú thêm..."></textarea>
+                    </div>
+                </div>
+
+                <!-- Xác nhận -->
+                <div class="confirm-section">
+                    <label class="checkbox-confirm">
+                        <input type="checkbox" @bind="confirmed" />
+                        <span>Tôi xác nhận đã kiểm tra thông tin và hoàn tất thanh toán</span>
+                    </label>
+                </div>
+
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="error-message">
+                        ❌ @errorMessage
+                    </div>
+                }
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="OnClose">
+                    Hủy
+                </button>
+                <button class="btn btn-success" @onclick="HandleHandover" disabled="@IsButtonDisabled">
+                    @if (isProcessing)
+                    {
+                        <div class="loading-spinner" style="width: 16px; height: 16px; border-width: 2px;"></div>
+                        <span>Đang xử lý...</span>
+                    }
+                    else
+                    {
+                        <span>✅ Xác nhận Bàn giao</span>
+                    }
+                </button>
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+    }
+
+    .handover-modal {
+        background: #1e293b;
+        border-radius: 16px;
+        border: 1px solid #334155;
+        max-width: 550px;
+        width: 100%;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 18px;
+        color: #f8fafc;
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 20px;
+        cursor: pointer;
+    }
+
+    .modal-body {
+        padding: 24px;
+        overflow-y: auto;
+        flex: 1;
+    }
+
+    .modal-body.loading {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 200px;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid #334155;
+    }
+
+    /* Info Card */
+    .info-card {
+        background: #334155;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 20px;
+    }
+
+    .info-header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .info-avatar {
+        width: 48px;
+        height: 48px;
+        background: linear-gradient(135deg, #4f46e5, #6366f1);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        font-weight: 700;
+        color: white;
+    }
+
+    .info-title h4 {
+        margin: 0;
+        font-size: 16px;
+        color: #f8fafc;
+    }
+
+    .info-meta {
+        font-size: 13px;
+        color: #94a3b8;
+    }
+
+    /* Cost Card */
+    .cost-card {
+        background: linear-gradient(135deg, #065f46, #047857);
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 20px;
+    }
+
+    .cost-card h4 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        color: #a7f3d0;
+    }
+
+    .cost-breakdown {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .cost-row {
+        display: flex;
+        justify-content: space-between;
+        color: #d1fae5;
+        font-size: 13px;
+    }
+
+    .cost-row.total {
+        padding-top: 10px;
+        border-top: 1px dashed #34d399;
+        font-weight: 600;
+    }
+
+    .total-amount {
+        font-size: 20px;
+        color: #10b981;
+    }
+
+    /* Receiver Section */
+    .receiver-section {
+        margin-bottom: 20px;
+    }
+
+    .receiver-section h4 {
+        margin: 0 0 16px 0;
+        font-size: 14px;
+        color: #94a3b8;
+    }
+
+    .form-group {
+        margin-bottom: 16px;
+    }
+
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 12px;
+        color: #64748b;
+        margin-bottom: 6px;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 10px 12px;
+        background: #334155;
+        border: 1px solid #475569;
+        border-radius: 8px;
+        color: #f8fafc;
+        font-size: 14px;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #4f46e5;
+    }
+
+    /* Confirm */
+    .confirm-section {
+        padding: 16px;
+        background: rgba(245, 158, 11, 0.1);
+        border: 1px solid #f59e0b;
+        border-radius: 10px;
+    }
+
+    .checkbox-confirm {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        color: #fbbf24;
+        font-size: 13px;
+        cursor: pointer;
+    }
+
+    .checkbox-confirm input {
+        margin-top: 2px;
+        accent-color: #f59e0b;
+    }
+
+    .error-message {
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid #ef4444;
+        border-radius: 8px;
+        padding: 12px;
+        color: #ef4444;
+        font-size: 13px;
+        margin-top: 16px;
+    }
+
+    .btn-success {
+        background: #10b981;
+        border-color: #10b981;
+        color: white;
+    }
+
+    .btn-success:hover:not(:disabled) {
+        background: #059669;
+    }
+
+    .btn-success:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+</style>
+
+@code {
+    [Parameter] public int CorpseId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnCompleted { get; set; }
+
+    private CorpseDetailDto? detail;
+    private bool isLoading = true;
+    private bool isProcessing = false;
+    private string? errorMessage;
+
+    // Form fields
+    private string receiverName = "";
+    private string receiverIdNumber = "";
+    private string receiverPhone = "";
+    private string relationship = "";
+    private string handoverNotes = "";
+    private bool confirmed = false;
+
+    private bool IsButtonDisabled => !confirmed || isProcessing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDetail();
+    }
+
+    private async Task LoadDetail()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await CorpseService.GetCorpseDetailAsync(CorpseId);
+            if (result.Success && result.Data != null)
+            {
+                detail = result.Data;
+                // Pre-fill with relative info if available
+                receiverName = detail.RelativeName;
+                receiverPhone = detail.RelativePhone;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Lỗi tải thông tin: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleHandover()
+    {
+        if (!confirmed)
+        {
+            errorMessage = "Vui lòng xác nhận trước khi bàn giao";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(receiverName))
+        {
+            errorMessage = "Vui lòng nhập họ tên người nhận";
+            return;
+        }
+
+        errorMessage = null;
+        isProcessing = true;
+
+        try
+        {
+            var result = await CorpseService.HandoverCorpseAsync(CorpseId);
+            if (result.Success)
+            {
+                await OnCompleted.InvokeAsync();
+            }
+            else
+            {
+                errorMessage = result.Message ?? "Lỗi bàn giao";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Lỗi: {ex.Message}";
+        }
+        finally
+        {
+            isProcessing = false;
+        }
+    }
+}

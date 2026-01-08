@@ -1,0 +1,108 @@
+﻿@using ApexCharts
+@using MorgueManager.Core.DTOs
+
+<div class="chart-container">
+    <h3 class="chart-title">📈 Xu hướng doanh thu</h3>
+    
+    @if (DailyStats != null && DailyStats.Any())
+    {
+        <ApexChart TItem="DailyStatDto"
+                   Title=""
+                   Options="chartOptions"
+                   Height="300">
+            
+            <ApexPointSeries TItem="DailyStatDto"
+                             Items="@DailyStats"
+                             SeriesType="SeriesType.Line"
+                             Name="Doanh thu"
+                             XValue="@(e => e.Date.ToString("dd/MM"))"
+                             YAggregate="@(e => e.Sum(x => x.Revenue))"
+                             OrderBy="e => e.X" />
+        </ApexChart>
+    }
+    else
+    {
+        <div class="no-data">
+            <p>📊 Chưa có dữ liệu doanh thu</p>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<DailyStatDto> DailyStats { get; set; } = new();
+
+    private ApexChartOptions<DailyStatDto> chartOptions = new()
+    {
+        Chart = new Chart
+        {
+            Type = ChartType.Line,
+            Toolbar = new Toolbar { Show = false },
+            Background = "transparent"
+        },
+        Colors = new List<string> { "#10b981" },
+        Theme = new Theme { Mode = Mode.Dark },
+        Stroke = new Stroke { Width = 3 },
+        Fill = new Fill
+        {
+            Type = new List<FillType> { FillType.Gradient },
+            Gradient = new FillGradient
+            {
+                ShadeIntensity = 1,
+                OpacityFrom = 0.7,
+                OpacityTo = 0.3
+            }
+        },
+        Markers = new Markers
+        {
+            Size = 5,
+            Colors = new List<string> { "#10b981" },
+            StrokeColors = "#0f172a",
+            StrokeWidth = 2
+        },
+        Xaxis = new XAxis
+        {
+            Labels = new XAxisLabels
+            {
+                Style = new AxisLabelStyle { Colors = "#94a3b8" }
+            }
+        },
+        Yaxis = new List<YAxis>
+        {
+            new YAxis
+            {
+                Title = new AxisTitle { Text = "VNĐ", Style = new AxisTitleStyle { Color = "#94a3b8" } },
+                Labels = new YAxisLabels
+                {
+                    Style = new AxisLabelStyle { Colors = "#94a3b8" }
+                }
+            }
+        },
+        Grid = new Grid { BorderColor = "#334155" },
+        Tooltip = new Tooltip
+        {
+            Theme = Mode.Dark
+        }
+    };
+}
+
+<style>
+    .chart-container {
+        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        border: 1px solid #334155;
+        border-radius: 16px;
+        padding: 24px;
+    }
+
+    .chart-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: #f8fafc;
+        margin-bottom: 20px;
+    }
+
+    .no-data {
+        text-align: center;
+        padding: 60px 20px;
+        color: #64748b;
+    }
+</style>

@@ -1,0 +1,686 @@
+﻿@page "/dashboard"
+@inject IDashboardService DashboardService
+@inject AuthStateService AuthState
+@inject NavigationService NavService
+@inject ToastService Toast
+
+<ProductTour ModuleName="Dashboard" AutoStart="true" />
+
+<div class="dashboard" id="dashboard-container">
+    @if (isLoading)
+    {
+        <div class="loading-overlay">
+            <div class="loading-spinner"></div>
+            <p>Đang tải dữ liệu...</p>
+        </div>
+    }
+
+    <!-- Stats Cards Row 1 -->
+    <div class="stats-grid" id="kpi-cards-container">
+        <div class="stat-card">
+            <div class="stat-icon blue">🏥</div>
+            <div class="stat-content">
+                <div class="stat-value">@data.TotalCorpsesInMorgue</div>
+                <div class="stat-label">Đang lưu trữ</div>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-icon green">🗄️</div>
+            <div class="stat-content">
+                <div class="stat-value">@data.AvailableSlots</div>
+                <div class="stat-label">Ngăn trống</div>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-icon purple">📥</div>
+            <div class="stat-content">
+                <div class="stat-value">@data.TodayReceptions</div>
+                <div class="stat-label">Tiếp nhận hôm nay</div>
+            </div>
+        </div>
+        
+        <div class="stat-card clickable @(data.OverdueCount > 0 ? "alert" : "")">
+            <div class="stat-icon red">⚠️</div>
+            <div class="stat-content">
+                <div class="stat-value">@data.OverdueCount</div>
+                <div class="stat-label">Quá hạn</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats Cards Row 2 -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon cyan">📤</div>
+            <div class="stat-content">
+                <div class="stat-value">@data.WeeklyHandovers</div>
+                <div class="stat-label">Bàn giao tuần này</div>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-icon orange">⏳</div>
+            <div class="stat-content">
+                <div class="stat-value">@data.PendingHandover</div>
+                <div class="stat-label">Chờ bàn giao</div>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-icon yellow">🔧</div>
+            <div class="stat-content">
+                <div class="stat-value">@data.MaintenanceSlots</div>
+                <div class="stat-label">Ngăn bảo trì</div>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-icon green">💰</div>
+            <div class="stat-content">
+                <div class="stat-value">@FormatCurrency(data.MonthlyRevenue)</div>
+                <div class="stat-label">Doanh thu tháng</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Section -->
+    <div class="charts-row" id="chart-section">
+        <!-- Bar Chart -->
+        <div class="card chart-card">
+            <div class="card-header">
+                <h3 class="card-title">📊 Thống kê 7 ngày qua</h3>
+            </div>
+            <div class="chart-container">
+                @if (data.Labels.Count > 0)
+                {
+                    <div class="bar-chart">
+                        @for (int i = 0; i < data.Labels.Count; i++)
+                        {
+                            var receptionValue = i < data.Values.Count ? data.Values[i] : 0;
+                            var exportValue = i < data.ExportValues.Count ? data.ExportValues[i] : 0;
+                            var maxValue = Math.Max(data.Values.DefaultIfEmpty(1).Max(), data.ExportValues.DefaultIfEmpty(1).Max());
+                            var receptionHeight = maxValue > 0 ? (receptionValue * 100 / maxValue) : 0;
+                            var exportHeight = maxValue > 0 ? (exportValue * 100 / maxValue) : 0;
+                            
+                            <div class="bar-group">
+                                <div class="bars">
+                                    <div class="bar reception" style="height: @(receptionHeight)%;" title="Tiếp nhận: @receptionValue">
+                                        @if (receptionValue > 0)
+                                        {
+                                            <span class="bar-value">@receptionValue</span>
+                                        }
+                                    </div>
+                                    <div class="bar export" style="height: @(exportHeight)%;" title="Bàn giao: @exportValue">
+                                        @if (exportValue > 0)
+                                        {
+                                            <span class="bar-value">@exportValue</span>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="bar-label">@data.Labels[i]</div>
+                            </div>
+                        }
+                    </div>
+                    <div class="chart-legend">
+                        <div class="legend-item">
+                            <span class="legend-color reception"></span>
+                            <span>Tiếp nhận</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-color export"></span>
+                            <span>Bàn giao</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="no-data">Không có dữ liệu</div>
+                }
+            </div>
+        </div>
+
+        <!-- Zone Stats -->
+        <div class="card zone-card" id="zone-stats-section">
+            <div class="card-header">
+                <h3 class="card-title">🗄️ Thống kê theo Zone</h3>
+            </div>
+            <div class="zone-stats">
+                @if (data.ZoneStats.Count > 0)
+                {
+                    @for (int zoneIndex = 0; zoneIndex < data.ZoneStats.Count; zoneIndex++)
+                    {
+                        var zone = data.ZoneStats[zoneIndex];
+                        var usagePercent = (int)zone.Percentage;
+                        var zoneColorClass = GetZoneColorClass(zoneIndex);
+                        <div class="zone-item">
+                            <div class="zone-header">
+                                <span class="zone-name">Zone @zone.ZoneName</span>
+                                <span class="zone-usage @zoneColorClass">@usagePercent%</span>
+                            </div>
+                            <div class="progress-bar">
+                                <div class="progress-fill @zoneColorClass" style="width: @(usagePercent)%;"></div>
+                            </div>
+                            <div class="zone-details">
+                                <span class="zone-occupied @zoneColorClass">Đang dùng: @zone.Occupied/@zone.Total</span>
+                                <span class="zone-handover">📤 Đã bàn giao: @zone.HandedOver</span>
+                                <span class="zone-available">Trống: @(zone.Total - zone.Occupied)</span>
+                            </div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="no-data">Không có dữ liệu Zone</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Activities & Quick Actions -->
+    <div class="bottom-row">
+        <!-- Recent Activities -->
+        <div class="card activities-card" id="activity-log-section">
+            <div class="card-header">
+                <h3 class="card-title">📋 Hoạt động gần đây</h3>
+            </div>
+            <div class="activities-list">
+                @if (data.RecentActivities.Count > 0)
+                {
+                    @foreach (var activity in data.RecentActivities.Take(5))
+                    {
+                        <div class="activity-item">
+                            <div class="activity-icon">@activity.Icon</div>
+                            <div class="activity-content">
+                                <div class="activity-text">@activity.Description</div>
+                                <div class="activity-meta">
+                                    <span>@activity.PerformedBy</span>
+                                    <span>•</span>
+                                    <span>@activity.ActionTimeDisplay</span>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="no-data">Chưa có hoạt động</div>
+                }
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card actions-card">
+            <div class="card-header">
+                <h3 class="card-title">⚡ Thao tác nhanh</h3>
+            </div>
+            <div class="quick-actions">
+                <button class="quick-action-btn" @onclick="NavigateToAddCorpse">
+                    <span class="action-icon">➕</span>
+                    <span>Tiếp nhận mới</span>
+                </button>
+                <button class="quick-action-btn" @onclick="NavigateToStorage">
+                    <span class="action-icon">🗄️</span>
+                    <span>Xem kho lạnh</span>
+                </button>
+                <button class="quick-action-btn" @onclick="NavigateToReports">
+                    <span class="action-icon">📊</span>
+                    <span>Xuất báo cáo</span>
+                </button>
+                <button class="quick-action-btn" @onclick="RefreshData">
+                    <span class="action-icon">🔄</span>
+                    <span>Làm mới</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Last Updated -->
+    <div class="last-updated">
+        Cập nhật lần cuối: @lastUpdated.ToString("HH:mm:ss dd/MM/yyyy")
+        <button class="refresh-btn" @onclick="RefreshData" disabled="@isLoading">🔄</button>
+    </div>
+</div>
+
+<style>
+    .dashboard {
+        position: relative;
+        min-height: 100%;
+    }
+
+    .loading-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(15, 23, 42, 0.9);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 100;
+        border-radius: 12px;
+    }
+
+    .loading-overlay p {
+        margin-top: 16px;
+        color: #94a3b8;
+    }
+
+    .stat-card.clickable {
+        cursor: pointer;
+        transition: transform 0.2s ease;
+    }
+
+    .stat-card.clickable:hover {
+        transform: translateY(-2px);
+    }
+
+    .stat-card.alert {
+        border-color: #ef4444;
+    }
+
+    .stat-icon.cyan { background: rgba(6, 182, 212, 0.15); color: #06b6d4; }
+    .stat-icon.orange { background: rgba(249, 115, 22, 0.15); color: #f97316; }
+    .stat-icon.purple { background: rgba(139, 92, 246, 0.15); color: #8b5cf6; }
+
+    .charts-row {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 24px;
+        margin-bottom: 24px;
+    }
+
+    .chart-card, .zone-card {
+        min-height: 300px;
+    }
+
+    .chart-container {
+        padding: 20px;
+    }
+
+    .bar-chart {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-around;
+        height: 200px;
+        padding: 20px 0;
+    }
+
+    .bar-group {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        flex: 1;
+    }
+
+    .bars {
+        display: flex;
+        gap: 4px;
+        align-items: flex-end;
+        height: 150px;
+    }
+
+    .bar {
+        width: 24px;
+        min-height: 4px;
+        border-radius: 4px 4px 0 0;
+        transition: height 0.3s ease;
+        position: relative;
+    }
+
+    .bar.reception {
+        background: linear-gradient(180deg, #4f46e5 0%, #6366f1 100%);
+    }
+
+    /* Bàn giao - Màu vàng cam (Amber) - đồng bộ với zone-handover */
+    .bar.export {
+        background: linear-gradient(180deg, #f59e0b 0%, #fbbf24 100%);
+    }
+
+    .bar-value {
+        position: absolute;
+        top: -20px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 11px;
+        color: #94a3b8;
+    }
+
+    .bar-label {
+        margin-top: 8px;
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .chart-legend {
+        display: flex;
+        justify-content: center;
+        gap: 24px;
+        margin-top: 16px;
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #94a3b8;
+    }
+
+    .legend-color {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+    }
+
+    .legend-color.reception { background: #4f46e5; }
+    .legend-color.export { background: #fbbf24; }
+
+    .zone-stats {
+        padding: 20px;
+    }
+
+    .zone-item {
+        margin-bottom: 20px;
+    }
+
+    .zone-item:last-child {
+        margin-bottom: 0;
+    }
+
+    .zone-header {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+    }
+
+    .zone-name {
+        font-weight: 600;
+        color: #f8fafc;
+    }
+
+    .zone-usage {
+        font-weight: 600;
+    }
+
+    .zone-usage.low { color: #10b981; }
+    .zone-usage.medium { color: #f59e0b; }
+    .zone-usage.high { color: #ef4444; }
+
+    /* Zone A - Màu xanh dương (Indigo) */
+    .zone-usage.zone-a { color: #6366f1; }
+    .progress-fill.zone-a { background: linear-gradient(90deg, #4f46e5 0%, #6366f1 100%); }
+    .zone-occupied.zone-a { color: #6366f1; font-weight: 500; }
+
+    /* Zone B - Màu hồng (Pink) */
+    .zone-usage.zone-b { color: #ec4899; }
+    .progress-fill.zone-b { background: linear-gradient(90deg, #db2777 0%, #ec4899 100%); }
+    .zone-occupied.zone-b { color: #ec4899; font-weight: 500; }
+
+    /* Zone C - Màu cam (Orange) */
+    .zone-usage.zone-c { color: #f97316; }
+    .progress-fill.zone-c { background: linear-gradient(90deg, #ea580c 0%, #f97316 100%); }
+    .zone-occupied.zone-c { color: #f97316; font-weight: 500; }
+
+    /* Zone D - Màu tím (Purple) */
+    .zone-usage.zone-d { color: #a855f7; }
+    .progress-fill.zone-d { background: linear-gradient(90deg, #9333ea 0%, #a855f7 100%); }
+    .zone-occupied.zone-d { color: #a855f7; font-weight: 500; }
+
+    /* Zone E - Màu xanh lá (Teal) */
+    .zone-usage.zone-e { color: #14b8a6; }
+    .progress-fill.zone-e { background: linear-gradient(90deg, #0d9488 0%, #14b8a6 100%); }
+    .zone-occupied.zone-e { color: #14b8a6; font-weight: 500; }
+
+    .progress-bar {
+        height: 8px;
+        background: #334155;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .progress-fill {
+        height: 100%;
+        border-radius: 4px;
+        transition: width 0.3s ease;
+    }
+
+    .progress-fill.low { background: #10b981; }
+    .progress-fill.medium { background: #f59e0b; }
+    .progress-fill.high { background: #ef4444; }
+
+    .zone-details {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 8px;
+        font-size: 12px;
+        color: #64748b;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    /* Đã bàn giao - Màu vàng cam (Amber) - khác biệt với các zone */
+    .zone-handover {
+        color: #fbbf24;
+        font-weight: 600;
+    }
+
+    /* Trống - Màu xám nhạt */
+    .zone-available {
+        color: #94a3b8;
+    }
+
+    .bottom-row {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 24px;
+        margin-bottom: 24px;
+    }
+
+    .activities-list {
+        padding: 16px;
+        max-height: 300px;
+        overflow-y: auto;
+    }
+
+    .activity-item {
+        display: flex;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid #334155;
+    }
+
+    .activity-item:last-child {
+        border-bottom: none;
+    }
+
+    .activity-icon {
+        font-size: 20px;
+    }
+
+    .activity-content {
+        flex: 1;
+    }
+
+    .activity-text {
+        color: #f8fafc;
+        font-size: 14px;
+        margin-bottom: 4px;
+    }
+
+    .activity-meta {
+        display: flex;
+        gap: 8px;
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .quick-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        padding: 16px;
+    }
+
+    .quick-action-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 16px;
+        background: #334155;
+        border: 1px solid #475569;
+        border-radius: 12px;
+        color: #f8fafc;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .quick-action-btn:hover {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        transform: translateY(-2px);
+    }
+
+    .action-icon {
+        font-size: 24px;
+    }
+
+    .last-updated {
+        text-align: center;
+        color: #64748b;
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    .refresh-btn {
+        background: none;
+        border: none;
+        font-size: 14px;
+        cursor: pointer;
+        padding: 4px;
+        border-radius: 4px;
+    }
+
+    .refresh-btn:hover {
+        background: #334155;
+    }
+
+    .refresh-btn:disabled {
+        opacity: 0.5;
+    }
+
+    .no-data {
+        text-align: center;
+        color: #64748b;
+        padding: 40px;
+    }
+</style>
+
+@code {
+    private DashboardKpiDto data = new();
+    private bool isLoading = true;
+    private DateTime lastUpdated = DateTime.Now;
+    private System.Threading.Timer? refreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        NavService.NavigateToDashboard();
+        await LoadData();
+        
+        // Auto refresh every 30 seconds
+        refreshTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadData(showLoading: false);
+                StateHasChanged();
+            });
+        }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private async Task LoadData(bool showLoading = true)
+    {
+        if (showLoading) isLoading = true;
+
+        try
+        {
+            var result = await DashboardService.GetDashboardDataAsync();
+            if (result.Success && result.Data != null)
+            {
+                data = result.Data;
+                lastUpdated = DateTime.Now;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi tải dữ liệu: {ex.Message}");
+        }
+        finally
+        {
+            if (showLoading) isLoading = false;
+        }
+    }
+
+    private async Task RefreshData()
+    {
+        await LoadData();
+        Toast.ShowSuccess("Đã cập nhật dữ liệu!");
+    }
+
+    private string FormatCurrency(decimal value)
+    {
+        if (value >= 1000000)
+            return $"{value / 1000000:N1}M";
+        if (value >= 1000)
+            return $"{value / 1000:N0}K";
+        return value.ToString("N0");
+    }
+
+    private string GetUsageClass(int percent)
+    {
+        if (percent < 50) return "low";
+        if (percent < 80) return "medium";
+        return "high";
+    }
+
+    private string GetZoneColorClass(int zoneIndex)
+    {
+        return zoneIndex switch
+        {
+            0 => "zone-a",  // Xanh dương (Indigo)
+            1 => "zone-b",  // Hồng (Pink)
+            2 => "zone-c",  // Cam (Orange)
+            3 => "zone-d",  // Tím (Purple)
+            4 => "zone-e",  // Xanh lá (Teal)
+            _ => "zone-a"
+        };
+    }
+
+    private void NavigateToAddCorpse()
+    {
+        NavService.NavigateToCorpseList();
+    }
+
+    private void NavigateToStorage()
+    {
+        NavService.NavigateToStorage();
+    }
+
+    private void NavigateToReports()
+    {
+        NavService.NavigateToReports();
+    }
+
+    public void Dispose()
+    {
+        refreshTimer?.Dispose();
+    }
+}

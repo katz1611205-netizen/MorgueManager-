@@ -1,0 +1,429 @@
+﻿@namespace MorgueManager.MauiApp.Components.Pages.Shift
+@inject IShiftService ShiftService
+@inject ToastService Toast
+
+<div class="modal-overlay" @onclick="Close">
+    <div class="modal-content" @onclick:stopPropagation>
+        <div class="modal-header">
+            <h3>📋 Chi tiết ca trực</h3>
+            <button class="close-btn" @onclick="Close">✕</button>
+        </div>
+
+        <div class="modal-body">
+            <!-- Shift Info -->
+            <div class="info-section">
+                <div class="shift-header">
+                    <span class="shift-icon-large">@Schedule.ShiftIcon</span>
+                    <div class="shift-main">
+                        <h4>@Schedule.ShiftName</h4>
+                        <span class="shift-time">@Schedule.DisplayShiftTime</span>
+                    </div>
+                    <span class="status-badge @GetStatusClass()">@GetStatusText()</span>
+                </div>
+            </div>
+
+            <!-- Details Grid -->
+            <div class="details-grid">
+                <div class="detail-item">
+                    <span class="detail-label">📅 Ngày</span>
+                    <span class="detail-value">@Schedule.Date.ToString("dddd, dd/MM/yyyy")</span>
+                </div>
+
+                <div class="detail-item">
+                    <span class="detail-label">👤 Nhân viên</span>
+                    <span class="detail-value">@Schedule.UserFullName</span>
+                </div>
+
+                @if (Schedule.CheckInTime.HasValue)
+                {
+                    <div class="detail-item">
+                        <span class="detail-label">🟢 Giờ vào ca</span>
+                        <span class="detail-value">@Schedule.CheckInTime.Value.ToString("HH:mm:ss")</span>
+                    </div>
+                }
+
+                @if (Schedule.CheckOutTime.HasValue)
+                {
+                    <div class="detail-item">
+                        <span class="detail-label">🔴 Giờ kết thúc</span>
+                        <span class="detail-value">@Schedule.CheckOutTime.Value.ToString("HH:mm:ss")</span>
+                    </div>
+                }
+
+                <div class="detail-item">
+                    <span class="detail-label">📊 Hoạt động</span>
+                    <span class="detail-value">@Schedule.TotalActivities hoạt động</span>
+                </div>
+
+                @if (Schedule.IssuesReported > 0)
+                {
+                    <div class="detail-item warning">
+                        <span class="detail-label">⚠️ Vấn đề báo cáo</span>
+                        <span class="detail-value">@Schedule.IssuesReported vấn đề</span>
+                    </div>
+                }
+            </div>
+
+            <!-- Notes -->
+            @if (!string.IsNullOrWhiteSpace(Schedule.Notes))
+            {
+                <div class="notes-section">
+                    <h5>📝 Ghi chú</h5>
+                    <p>@Schedule.Notes</p>
+                </div>
+            }
+
+            <!-- Activities -->
+            @if (activities.Any())
+            {
+                <div class="activities-section">
+                    <h5>📜 Lịch sử hoạt động</h5>
+                    <div class="activities-list">
+                        @foreach (var activity in activities.Take(10))
+                        {
+                            <div class="activity-item">
+                                <span class="activity-icon">@GetActivityIcon(activity.ActivityType)</span>
+                                <div class="activity-info">
+                                    <span class="activity-title">@activity.Details</span>
+                                    <span class="activity-time">@activity.CreatedDate.ToString("HH:mm")</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="modal-footer">
+            @if (Schedule.IsFuture && !Schedule.IsToday)
+            {
+                <button class="btn btn-danger" @onclick="DeleteSchedule" disabled="@isDeleting">
+                    🗑️ Xóa lịch
+                </button>
+            }
+            <button class="btn btn-secondary" @onclick="Close">
+                Đóng
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+    }
+
+    .modal-content {
+        background: var(--bg-card);
+        border-radius: 16px;
+        border: 1px solid var(--border-color);
+        max-width: 550px;
+        width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 18px;
+        color: var(--text-primary);
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        color: var(--text-secondary);
+        font-size: 20px;
+        cursor: pointer;
+        padding: 4px 8px;
+        border-radius: 4px;
+    }
+
+    .close-btn:hover {
+        background: var(--bg-hover);
+    }
+
+    .modal-body {
+        padding: 24px;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid var(--border-color);
+    }
+
+    /* Shift Header */
+    .info-section {
+        margin-bottom: 24px;
+    }
+
+    .shift-header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: var(--bg-secondary);
+        padding: 16px;
+        border-radius: 12px;
+    }
+
+    .shift-icon-large {
+        font-size: 40px;
+    }
+
+    .shift-main {
+        flex: 1;
+    }
+
+    .shift-main h4 {
+        margin: 0;
+        font-size: 18px;
+        color: var(--text-primary);
+    }
+
+    .shift-time {
+        font-size: 14px;
+        color: var(--text-secondary);
+    }
+
+    .status-badge {
+        padding: 6px 14px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .status-badge.completed {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-badge.in-progress {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-badge.pending {
+        background: #e5e7eb;
+        color: #374151;
+    }
+
+    .status-badge.scheduled {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    /* Details Grid */
+    .details-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+        margin-bottom: 24px;
+    }
+
+    .detail-item {
+        background: var(--bg-secondary);
+        padding: 12px 16px;
+        border-radius: 8px;
+    }
+
+    .detail-item.warning {
+        background: #fef3c7;
+    }
+
+    .detail-label {
+        display: block;
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-bottom: 4px;
+    }
+
+    .detail-item.warning .detail-label {
+        color: #92400e;
+    }
+
+    .detail-value {
+        font-weight: 500;
+        color: var(--text-primary);
+    }
+
+    .detail-item.warning .detail-value {
+        color: #92400e;
+    }
+
+    /* Notes */
+    .notes-section {
+        background: var(--bg-secondary);
+        padding: 16px;
+        border-radius: 8px;
+        margin-bottom: 24px;
+    }
+
+    .notes-section h5 {
+        margin: 0 0 8px 0;
+        color: var(--text-primary);
+        font-size: 14px;
+    }
+
+    .notes-section p {
+        margin: 0;
+        color: var(--text-secondary);
+        font-size: 14px;
+    }
+
+    /* Activities */
+    .activities-section h5 {
+        margin: 0 0 12px 0;
+        color: var(--text-primary);
+        font-size: 14px;
+    }
+
+    .activities-list {
+        max-height: 200px;
+        overflow-y: auto;
+    }
+
+    .activity-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px;
+        background: var(--bg-secondary);
+        border-radius: 8px;
+        margin-bottom: 8px;
+    }
+
+    .activity-icon {
+        font-size: 20px;
+    }
+
+    .activity-info {
+        flex: 1;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .activity-title {
+        font-size: 13px;
+        color: var(--text-primary);
+    }
+
+    .activity-time {
+        font-size: 12px;
+        color: var(--text-muted);
+    }
+</style>
+
+@code {
+    [Parameter] public ScheduleDto Schedule { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnDeleted { get; set; }
+
+    private List<ShiftActivity> activities = new();
+    private bool isDeleting = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadActivities();
+    }
+
+    private async Task LoadActivities()
+    {
+        try
+        {
+            var result = await ShiftService.GetShiftActivitiesAsync(Schedule.ScheduleId);
+            if (result.Success && result.Data != null)
+            {
+                activities = result.Data;
+            }
+        }
+        catch
+        {
+            // Ignore errors loading activities
+        }
+    }
+
+    private async Task Close()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task DeleteSchedule()
+    {
+        isDeleting = true;
+        try
+        {
+            var result = await ShiftService.DeleteScheduleAsync(Schedule.ScheduleId);
+            if (result.Success)
+            {
+                await OnDeleted.InvokeAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi xóa lịch trực");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            isDeleting = false;
+        }
+    }
+
+    private string GetStatusClass()
+    {
+        if (Schedule.IsCheckedOut) return "completed";
+        if (Schedule.IsCheckedIn) return "in-progress";
+        if (Schedule.IsFuture) return "scheduled";
+        return "pending";
+    }
+
+    private string GetStatusText()
+    {
+        if (Schedule.IsCheckedOut) return "✅ Hoàn thành";
+        if (Schedule.IsCheckedIn) return "🟢 Đang trực";
+        if (Schedule.IsFuture) return "📅 Đã lên lịch";
+        if (Schedule.IsPast) return "❌ Vắng mặt";
+        return "⏳ Chờ check-in";
+    }
+
+    private string GetActivityIcon(ActivityType activityType)
+    {
+        return activityType switch
+        {
+            ActivityType.CheckIn => "🟢",
+            ActivityType.CheckOut => "🔴",
+            ActivityType.ReceiveCorpse => "📥",
+            ActivityType.HandoverCorpse => "📤",
+            ActivityType.TransferStorage => "🔄",
+            ActivityType.CleanStorage => "🧹",
+            ActivityType.Maintenance => "🔧",
+            ActivityType.ReportIssue => "⚠️",
+            ActivityType.UpdateRecord => "📝",
+            ActivityType.GenerateReport => "📊",
+            ActivityType.EmergencyCall => "🚨",
+            _ => "📋"
+        };
+    }
+}

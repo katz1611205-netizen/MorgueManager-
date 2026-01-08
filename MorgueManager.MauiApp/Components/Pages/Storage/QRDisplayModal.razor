@@ -1,0 +1,233 @@
+﻿@namespace MorgueManager.MauiApp.Components.Pages.Storage
+@inject IJSRuntime JSRuntime
+@using MorgueManager.MauiApp.Settings
+
+<div class="modal-overlay" @onclick="OnClose">
+    <div class="modal-content qr-modal" @onclick:stopPropagation>
+        <div class="modal-header">
+            <h3>📱 Mã QR - @LocationCode</h3>
+            <button class="close-btn" @onclick="OnClose">✕</button>
+        </div>
+
+        <div class="modal-body">
+            <div class="qr-container">
+                <!-- Real QR Code using QR Server API -->
+                <div class="qr-placeholder">
+                    <img src="@GetQRCodeUrl()" 
+                         alt="QR Code for @LocationCode" 
+                         class="qr-image"
+                         @onerror="OnQRLoadError" />
+                </div>
+                
+                <div class="qr-info">
+                    <div class="qr-location">@LocationCode</div>
+                    @if (!string.IsNullOrEmpty(OccupantName))
+                    {
+                        <div class="qr-occupant">@OccupantName</div>
+                    }
+                </div>
+            </div>
+
+            <div class="qr-data">
+                <div class="data-item">
+                    <span class="data-label">URL truy cập:</span>
+                    <code class="data-value">@GetQRData()</code>
+                </div>
+            </div>
+
+            <div class="qr-actions">
+                <p class="qr-note">
+                    💡 Quét mã QR này để nhanh chóng truy cập thông tin ngăn lưu trữ trên WebAPI
+                </p>
+            </div>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn btn-secondary" @onclick="CopyToClipboard">
+                📋 Sao chép URL
+            </button>
+            <button class="btn btn-primary" @onclick="OnClose">
+                Đóng
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+    }
+
+    .qr-modal {
+        background: #1e293b;
+        border-radius: 16px;
+        border: 1px solid #334155;
+        max-width: 400px;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 18px;
+        color: #f8fafc;
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 20px;
+        cursor: pointer;
+    }
+
+    .modal-body {
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid #334155;
+    }
+
+    /* QR Container */
+    .qr-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+    .qr-placeholder {
+        background: white;
+        padding: 16px;
+        border-radius: 16px;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 200px;
+        min-height: 200px;
+    }
+
+    .qr-image {
+        width: 180px;
+        height: 180px;
+        object-fit: contain;
+    }
+
+    .qr-info {
+        text-align: center;
+    }
+
+    .qr-location {
+        font-size: 24px;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+
+    .qr-occupant {
+        font-size: 14px;
+        color: #94a3b8;
+        margin-top: 4px;
+    }
+
+    /* QR Data */
+    .qr-data {
+        width: 100%;
+        background: #334155;
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin-bottom: 16px;
+    }
+
+    .data-item {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .data-label {
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .data-value {
+        font-size: 12px;
+        color: #10b981;
+        background: #1e293b;
+        padding: 8px 12px;
+        border-radius: 6px;
+        word-break: break-all;
+    }
+
+    /* Actions */
+    .qr-actions {
+        text-align: center;
+    }
+
+    .qr-note {
+        font-size: 13px;
+        color: #64748b;
+        margin: 0;
+    }
+</style>
+
+@code {
+    [Parameter] public string LocationCode { get; set; } = "";
+    [Parameter] public string? OccupantName { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string GetQRData()
+    {
+        // Tạo URL dẫn đến WebAPI storage page
+        var baseUrl = AppSettings.WebApiBaseUrl.TrimEnd('/');
+        return $"{baseUrl}/storage/{LocationCode}";
+    }
+
+    private string GetQRCodeUrl()
+    {
+        // Use QR Server API to generate real QR code with WebAPI URL
+        var data = Uri.EscapeDataString(GetQRData());
+        return $"https://api.qrserver.com/v1/create-qr-code/?size=180x180&data={data}&bgcolor=ffffff&color=1e293b";
+    }
+
+    private void OnQRLoadError()
+    {
+        // Fallback handled by CSS min-height
+    }
+
+    private async Task CopyToClipboard()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", GetQRData());
+        }
+        catch
+        {
+            // Clipboard not available
+        }
+    }
+}

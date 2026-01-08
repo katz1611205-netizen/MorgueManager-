@@ -1,0 +1,46 @@
+﻿@page "/login"
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+
+@if (isChecking)
+{
+    <div style="display: flex; align-items: center; justify-content: center; height: 100vh; background: #0f172a;">
+        <div class="loading-spinner" style="width: 40px; height: 40px;"></div>
+    </div>
+}
+else if (AuthState.IsAuthenticated)
+{
+    <div style="display: flex; align-items: center; justify-content: center; height: 100vh; background: #0f172a;">
+        <div style="text-align: center; color: #94a3b8;">
+            <p>Bạn đã đăng nhập. Đang chuyển hướng...</p>
+        </div>
+    </div>
+}
+else
+{
+    <Login />
+}
+
+@code {
+    private bool isChecking = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Kiểm tra nếu đã đăng nhập
+        if (AuthState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/");
+        }
+        else
+        {
+            // Thử khôi phục session
+            var restored = await AuthState.TryRestoreSessionAsync();
+            if (restored)
+            {
+                Navigation.NavigateTo("/");
+            }
+        }
+        
+        isChecking = false;
+    }
+}

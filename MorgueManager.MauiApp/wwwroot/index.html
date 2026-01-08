@@ -1,0 +1,45 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Morgue Manager</title>
+    <base href="/" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="css/product-tour.css" />
+    <link rel="stylesheet" href="MorgueManager.MauiApp.styles.css" />
+    <link rel="icon" href="data:,">
+    
+    <!-- ApexCharts -->
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+</head>
+
+<body>
+
+    <div class="status-bar-safe-area"></div>
+
+    <div id="app">
+        <div style="display: flex; align-items: center; justify-content: center; height: 100vh; background: #0f172a;">
+            <div style="text-align: center;">
+                <div class="loading-spinner" style="width: 50px; height: 50px; border: 3px solid #334155; border-top-color: #4f46e5; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto;"></div>
+                <p style="color: #94a3b8; margin-top: 20px;">Đang tải ứng dụng...</p>
+            </div>
+        </div>
+        <style>
+            @keyframes spin { to { transform: rotate(360deg); } }
+        </style>
+    </div>
+
+    <div id="blazor-error-ui" data-nosnippet>
+        Đã xảy ra lỗi không mong muốn.
+        <a href="." class="reload">Tải lại</a>
+        <span class="dismiss">🗙</span>
+    </div>
+
+    <script src="_framework/blazor.webview.js" autostart="false"></script>
+    <script src="js/tour-helper.js"></script>
+    <script src="_content/Blazor-ApexCharts/js/blazor-apexcharts.js"></script>
+
+</body>
+
+</html>

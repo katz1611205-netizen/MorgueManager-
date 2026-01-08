@@ -1,0 +1,559 @@
+﻿@page "/settings"
+@inject IAdminService AdminService
+@inject ToastService Toast
+@inject AuthStateService AuthState
+
+<div class="page-container">
+    <!-- Header -->
+    <div class="page-header">
+        <div class="header-left">
+            <h1 class="page-title">⚙️ Cài đặt</h1>
+            <p class="page-subtitle">Tùy chỉnh giao diện và cấu hình hệ thống</p>
+        </div>
+    </div>
+
+    <div class="settings-grid">
+        <!-- Theme Settings -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">🎨 Giao diện</h3>
+            </div>
+            <div class="card-body">
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-label">Chế độ tối</span>
+                        <span class="setting-desc">Sử dụng giao diện màu tối để bảo vệ mắt</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" @bind="isDarkMode" @bind:after="SaveSettings" />
+                        <span class="toggle-slider @(isDarkMode ? "active" : "")"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Account Settings -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">👤 Tài khoản</h3>
+            </div>
+            <div class="card-body">
+                <div class="profile-section">
+                    <div class="avatar">
+                        @(AuthState.CurrentUser?.FullName?.Substring(0, 1).ToUpper() ?? "U")
+                    </div>
+                    <div class="profile-info">
+                        <h4>@AuthState.CurrentUser?.FullName</h4>
+                        <span class="username">@@@AuthState.CurrentUser?.Username</span>
+                        <span class="role-badge @GetRoleBadgeClass()">
+                            @GetRoleDisplayName()
+                        </span>
+                    </div>
+                </div>
+
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-label">Đổi mật khẩu</span>
+                        <span class="setting-desc">Cập nhật mật khẩu đăng nhập của bạn</span>
+                    </div>
+                    <button class="btn btn-secondary" @onclick="ShowChangePassword">
+                        🔑 Đổi mật khẩu
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notification Settings -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">🔔 Thông báo</h3>
+            </div>
+            <div class="card-body">
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-label">Thông báo cảnh báo</span>
+                        <span class="setting-desc">Nhận thông báo khi có ngăn quá hạn</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" @bind="enableAlerts" @bind:after="SaveSettings" />
+                        <span class="toggle-slider @(enableAlerts ? "active" : "")"></span>
+                    </label>
+                </div>
+
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-label">Âm thanh thông báo</span>
+                        <span class="setting-desc">Phát âm thanh khi có thông báo mới</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" @bind="enableSound" @bind:after="SaveSettings" />
+                        <span class="toggle-slider @(enableSound ? "active" : "")"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- System Info -->
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">ℹ️ Thông tin hệ thống</h3>
+            </div>
+            <div class="card-body">
+                <div class="info-list">
+                    <div class="info-item">
+                        <span class="info-label">Phiên bản</span>
+                        <span class="info-value">1.0.0 (MAUI)</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Nền tảng</span>
+                        <span class="info-value">@GetPlatformInfo()</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Đăng nhập lần cuối</span>
+                        <span class="info-value">@DateTime.Now.ToString("dd/MM/yyyy HH:mm")</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Change Password Modal -->
+@if (showChangePasswordModal)
+{
+    <div class="modal-overlay" @onclick="CloseChangePasswordModal">
+        <div class="password-modal" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3>🔑 Đổi mật khẩu</h3>
+                <button class="close-btn" @onclick="CloseChangePasswordModal">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Mật khẩu hiện tại</label>
+                    <input type="password" class="form-control" @bind="currentPassword" 
+                           placeholder="Nhập mật khẩu hiện tại..." />
+                </div>
+                <div class="form-group">
+                    <label>Mật khẩu mới</label>
+                    <input type="password" class="form-control" @bind="newPassword" 
+                           placeholder="Nhập mật khẩu mới..." />
+                </div>
+                <div class="form-group">
+                    <label>Xác nhận mật khẩu mới</label>
+                    <input type="password" class="form-control" @bind="confirmPassword" 
+                           placeholder="Nhập lại mật khẩu mới..." />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseChangePasswordModal">Hủy</button>
+                <button class="btn btn-primary" @onclick="ChangePassword" disabled="@isChangingPassword">
+                    @(isChangingPassword ? "Đang xử lý..." : "Đổi mật khẩu")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .page-container {
+        padding: 24px;
+    }
+
+    .page-header {
+        margin-bottom: 24px;
+    }
+
+    .page-title {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    .page-subtitle {
+        color: var(--text-secondary);
+        margin: 4px 0 0 0;
+    }
+
+    .settings-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 24px;
+    }
+
+    .setting-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 0;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .setting-item:last-child {
+        border-bottom: none;
+    }
+
+    .setting-label {
+        font-weight: 500;
+        color: var(--text-primary);
+        display: block;
+    }
+
+    .setting-desc {
+        font-size: 13px;
+        color: var(--text-secondary);
+        display: block;
+        margin-top: 4px;
+    }
+
+    /* Toggle Switch - Improved */
+    .toggle-switch {
+        position: relative;
+        display: inline-block;
+        width: 52px;
+        height: 28px;
+        cursor: pointer;
+    }
+
+    .toggle-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+        position: absolute;
+    }
+
+    .toggle-slider {
+        position: absolute;
+        cursor: pointer;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: #475569;
+        transition: all 0.3s ease;
+        border-radius: 28px;
+        border: 2px solid #64748b;
+    }
+
+    .toggle-slider:before {
+        position: absolute;
+        content: "";
+        height: 18px;
+        width: 18px;
+        left: 3px;
+        bottom: 3px;
+        background-color: #ffffff;
+        transition: all 0.3s ease;
+        border-radius: 50%;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .toggle-slider.active {
+        background-color: #4f46e5;
+        border-color: #6366f1;
+    }
+
+    .toggle-slider.active:before {
+        transform: translateX(24px);
+        background-color: #ffffff;
+    }
+
+    .toggle-switch:hover .toggle-slider {
+        border-color: #818cf8;
+    }
+
+    .toggle-switch:hover .toggle-slider:not(.active) {
+        background-color: #64748b;
+    }
+
+    /* Profile Section */
+    .profile-section {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px;
+        background: var(--bg-secondary);
+        border-radius: 12px;
+        margin-bottom: 16px;
+    }
+
+    .avatar {
+        width: 60px;
+        height: 60px;
+        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        font-weight: 700;
+        color: white;
+    }
+
+    .profile-info h4 {
+        margin: 0;
+        color: var(--text-primary);
+    }
+
+    .username {
+        font-size: 13px;
+        color: var(--text-secondary);
+        display: block;
+    }
+
+    .role-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 500;
+        margin-top: 6px;
+    }
+
+    .role-badge.admin {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .role-badge.staff {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    /* Info List */
+    .info-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .info-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px 16px;
+        background: var(--bg-secondary);
+        border-radius: 8px;
+    }
+
+    .info-label {
+        color: var(--text-secondary);
+        font-size: 13px;
+    }
+
+    .info-value {
+        color: var(--text-primary);
+        font-weight: 500;
+    }
+
+    /* Modal */
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+    }
+
+    .password-modal {
+        background: var(--bg-card);
+        border-radius: 16px;
+        border: 1px solid var(--border-color);
+        width: 400px;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        color: var(--text-primary);
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        color: var(--text-secondary);
+        font-size: 20px;
+        cursor: pointer;
+    }
+
+    .modal-body {
+        padding: 24px;
+    }
+
+    .modal-footer {
+        padding: 16px 20px;
+        border-top: 1px solid var(--border-color);
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+    }
+
+    .form-group {
+        margin-bottom: 16px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 500;
+        color: var(--text-primary);
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 12px 16px;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+    }
+
+    @@media (max-width: 768px) {
+        .settings-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+    private bool isDarkMode = true;
+    private bool enableAlerts = true;
+    private bool enableSound = false;
+
+    // Change password
+    private bool showChangePasswordModal = false;
+    private string currentPassword = "";
+    private string newPassword = "";
+    private string confirmPassword = "";
+    private bool isChangingPassword = false;
+
+    private const string SettingsKey = "MorgueManager_Settings";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSettings();
+    }
+
+    private async Task LoadSettings()
+    {
+        try
+        {
+            var darkModeStr = await SecureStorage.Default.GetAsync($"{SettingsKey}_DarkMode");
+            var alertsStr = await SecureStorage.Default.GetAsync($"{SettingsKey}_Alerts");
+            var soundStr = await SecureStorage.Default.GetAsync($"{SettingsKey}_Sound");
+
+            if (!string.IsNullOrEmpty(darkModeStr))
+                isDarkMode = bool.Parse(darkModeStr);
+            if (!string.IsNullOrEmpty(alertsStr))
+                enableAlerts = bool.Parse(alertsStr);
+            if (!string.IsNullOrEmpty(soundStr))
+                enableSound = bool.Parse(soundStr);
+        }
+        catch
+        {
+            // Use default values if loading fails
+        }
+    }
+
+    private async Task SaveSettings()
+    {
+        try
+        {
+            await SecureStorage.Default.SetAsync($"{SettingsKey}_DarkMode", isDarkMode.ToString());
+            await SecureStorage.Default.SetAsync($"{SettingsKey}_Alerts", enableAlerts.ToString());
+            await SecureStorage.Default.SetAsync($"{SettingsKey}_Sound", enableSound.ToString());
+            
+            Toast.ShowSuccess("Đã lưu cài đặt!");
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi lưu cài đặt: {ex.Message}");
+        }
+    }
+
+    private void ShowChangePassword()
+    {
+        currentPassword = "";
+        newPassword = "";
+        confirmPassword = "";
+        showChangePasswordModal = true;
+    }
+
+    private void CloseChangePasswordModal()
+    {
+        showChangePasswordModal = false;
+    }
+
+    private async Task ChangePassword()
+    {
+        if (string.IsNullOrWhiteSpace(currentPassword) || 
+            string.IsNullOrWhiteSpace(newPassword) || 
+            string.IsNullOrWhiteSpace(confirmPassword))
+        {
+            Toast.ShowError("Vui lòng điền đầy đủ thông tin!");
+            return;
+        }
+
+        if (newPassword != confirmPassword)
+        {
+            Toast.ShowError("Mật khẩu mới không khớp!");
+            return;
+        }
+
+        if (newPassword.Length < 6)
+        {
+            Toast.ShowError("Mật khẩu phải có ít nhất 6 ký tự!");
+            return;
+        }
+
+        isChangingPassword = true;
+        try
+        {
+            // TODO: Implement password change API
+            await Task.Delay(1000); // Simulate API call
+            Toast.ShowSuccess("Đổi mật khẩu thành công!");
+            showChangePasswordModal = false;
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            isChangingPassword = false;
+        }
+    }
+
+    private string GetRoleBadgeClass()
+    {
+        return AuthState.CurrentUser?.Role == UserRole.Admin ? "admin" : "staff";
+    }
+
+    private string GetRoleDisplayName()
+    {
+        return AuthState.CurrentUser?.Role == UserRole.Admin ? "👑 Quản trị viên" : "👤 Nhân viên";
+    }
+
+    private string GetPlatformInfo()
+    {
+#if WINDOWS
+        return "Windows";
+#elif ANDROID
+        return "Android";
+#elif IOS
+        return "iOS";
+#elif MACCATALYST
+        return "macOS";
+#else
+        return "Unknown";
+#endif
+    }
+}

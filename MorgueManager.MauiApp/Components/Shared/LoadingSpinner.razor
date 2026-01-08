@@ -1,0 +1,38 @@
+﻿@if (IsLoading)
+{
+    @if (Overlay)
+    {
+        <div class="loading-overlay">
+            <div style="text-align: center;">
+                <div class="loading-spinner"></div>
+                @if (!string.IsNullOrEmpty(Message))
+                {
+                    <p style="margin-top: 16px; color: var(--text-secondary);">@Message</p>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div style="display: flex; justify-content: center; padding: 40px;">
+            <div style="text-align: center;">
+                <div class="loading-spinner"></div>
+                @if (!string.IsNullOrEmpty(Message))
+                {
+                    <p style="margin-top: 16px; color: var(--text-secondary);">@Message</p>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter]
+    public bool IsLoading { get; set; }
+
+    [Parameter]
+    public string? Message { get; set; } = "Đang tải...";
+
+    [Parameter]
+    public bool Overlay { get; set; } = false;
+}

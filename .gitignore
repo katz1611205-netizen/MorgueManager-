@@ -1,0 +1,32 @@
+.vs/
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.log
+
+# Secrets - KHÔNG push lên GitHub
+appsettings.Development.json
+**/appsettings.*.json
+!**/appsettings.json
+!**/appsettings.Production.json
+
+# User-specific files
+*.rsuser
+*.userprefs
+
+# Build results
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# NuGet
+*.nupkg
+**/packages/*
+
+# IDE
+.idea/
+*.swp
+*.swo

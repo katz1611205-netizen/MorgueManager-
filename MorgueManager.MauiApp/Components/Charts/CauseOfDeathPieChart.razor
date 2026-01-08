@@ -1,0 +1,71 @@
+﻿@using ApexCharts
+@using MorgueManager.Core.DTOs
+
+<div class="chart-container">
+    <h3 class="chart-title">🥧 Phân bố nguyên nhân tử vong</h3>
+    
+    @if (TopCauses != null && TopCauses.Any())
+    {
+        <ApexChart TItem="CauseOfDeathStatDto"
+                   Title=""
+                   Options="chartOptions"
+                   Height="350">
+            
+            <ApexPointSeries TItem="CauseOfDeathStatDto"
+                             Items="@TopCauses"
+                             SeriesType="SeriesType.Donut"
+                             Name="Số lượng"
+                             XValue="@(e => e.CauseOfDeath)"
+                             YAggregate="@(e => e.Sum(x => x.Count))"
+                             OrderByDescending="e => e.Y" />
+        </ApexChart>
+    }
+    else
+    {
+        <div class="no-data">
+            <p>📊 Chưa có dữ liệu phân tích</p>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<CauseOfDeathStatDto> TopCauses { get; set; } = new();
+
+    private ApexChartOptions<CauseOfDeathStatDto> chartOptions = new()
+    {
+        Chart = new Chart
+        {
+            Type = ChartType.Donut,
+            Background = "transparent"
+        },
+        Colors = new List<string> { "#4f46e5", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6" },
+        Theme = new Theme { Mode = Mode.Dark },
+        Legend = new Legend
+        {
+            Position = LegendPosition.Bottom,
+            Labels = new LegendLabels { Colors = "#f8fafc" }
+        }
+    };
+}
+
+<style>
+    .chart-container {
+        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        border: 1px solid #334155;
+        border-radius: 16px;
+        padding: 24px;
+    }
+
+    .chart-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: #f8fafc;
+        margin-bottom: 20px;
+    }
+
+    .no-data {
+        text-align: center;
+        padding: 60px 20px;
+        color: #64748b;
+    }
+</style>

@@ -1,0 +1,154 @@
+﻿@using ApexCharts
+@using MorgueManager.Core.DTOs
+
+<div class="chart-container">
+    <h3 class="chart-title">📊 Xu hướng tiếp nhận theo ngày</h3>
+    
+    @if (DailyStats != null && DailyStats.Any())
+    {
+        <ApexChart TItem="DailyStatDto"
+                   Title=""
+                   Options="chartOptions"
+                   Height="300">
+            
+            <ApexPointSeries TItem="DailyStatDto"
+                             Items="@DailyStats"
+                             SeriesType="SeriesType.Bar"
+                             Name="Tiếp nhận"
+                             XValue="@(e => e.Date.ToString("dd/MM"))"
+                             YAggregate="@(e => e.Sum(x => x.ReceivedCount))"
+                             OrderBy="e => e.X" />
+            
+            <ApexPointSeries TItem="DailyStatDto"
+                             Items="@DailyStats"
+                             SeriesType="SeriesType.Bar"
+                             Name="Bàn giao"
+                             XValue="@(e => e.Date.ToString("dd/MM"))"
+                             YAggregate="@(e => e.Sum(x => x.HandedOverCount))"
+                             OrderBy="e => e.X" />
+        </ApexChart>
+    }
+    else
+    {
+        <div class="no-data">
+            <p>📊 Chưa có dữ liệu theo ngày</p>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<DailyStatDto> DailyStats { get; set; } = new();
+
+    private ApexChartOptions<DailyStatDto> chartOptions = new()
+    {
+        Chart = new Chart
+        {
+            Type = ChartType.Bar,
+            Toolbar = new Toolbar { Show = false },
+            Background = "transparent",
+            FontFamily = "Segoe UI, sans-serif"
+        },
+        Colors = new List<string> { "#4f46e5", "#10b981" },
+        Theme = new Theme 
+        { 
+            Mode = Mode.Dark
+        },
+        PlotOptions = new PlotOptions
+        {
+            Bar = new PlotOptionsBar
+            {
+                BorderRadius = 6,
+                ColumnWidth = "70%"
+            }
+        },
+        Xaxis = new XAxis
+        {
+            Labels = new XAxisLabels
+            {
+                Style = new AxisLabelStyle 
+                { 
+                    Colors = "#94a3b8",
+                    FontSize = "12px"
+                }
+            },
+            AxisBorder = new AxisBorder
+            {
+                Show = true,
+                Color = "#334155"
+            }
+        },
+        Yaxis = new List<YAxis>
+        {
+            new YAxis
+            {
+                Title = new AxisTitle 
+                { 
+                    Text = "Số lượng",
+                    Style = new AxisTitleStyle
+                    {
+                        Color = "#94a3b8",
+                        FontSize = "12px"
+                    }
+                },
+                Labels = new YAxisLabels
+                {
+                    Style = new AxisLabelStyle 
+                    { 
+                        Colors = "#94a3b8",
+                        FontSize = "12px"
+                    }
+                }
+            }
+        },
+        Grid = new Grid
+        {
+            BorderColor = "#334155",
+            StrokeDashArray = 4
+        },
+        Legend = new Legend
+        {
+            Position = LegendPosition.Top,
+            HorizontalAlign = Align.Left,
+            Labels = new LegendLabels
+            {
+                Colors = "#f8fafc"
+            }
+        },
+        Tooltip = new Tooltip
+        {
+            Theme = Mode.Dark
+        }
+    };
+}
+
+<style>
+    .chart-container {
+        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        border: 1px solid #334155;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        margin-bottom: 20px;
+    }
+
+    .chart-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: #f8fafc;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .no-data {
+        text-align: center;
+        padding: 60px 20px;
+        color: #64748b;
+    }
+
+    .no-data p {
+        font-size: 16px;
+        margin: 0;
+    }
+</style>

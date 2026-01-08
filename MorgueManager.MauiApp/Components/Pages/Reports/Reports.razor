@@ -1,0 +1,1475 @@
+﻿@page "/reports"
+@namespace MorgueManager.MauiApp.Components.Pages.Reports
+@inject IReportApiService ReportApiService
+@inject EmailApiService EmailApiService
+@inject NavigationService NavService
+@inject ToastService Toast
+@using MorgueManager.MauiApp.Components.Charts
+@using MorgueManager.MauiApp.Components.Reports
+
+<ProductTour ModuleName="Reports" AutoStart="true" />
+
+<div class="reports-page" id="reports-page-container">
+    <!-- Header -->
+    <div class="page-header">
+        <div class="header-left">
+            <h2 class="page-title">📊 Báo cáo & Xuất dữ liệu</h2>
+            <p class="page-subtitle">Xuất báo cáo và phân tích dữ liệu</p>
+        </div>
+    </div>
+
+    <!-- Report Types -->
+    <div class="report-types" id="report-type-selector">
+        <div class="report-card @(selectedReportType == ReportType.Summary ? "selected" : "")" @onclick="() => SelectReport(ReportType.Summary)">
+            <div class="report-icon summary">📈</div>
+            <div class="report-info">
+                <h3>Báo cáo Tổng hợp</h3>
+                <p>Thống kê tổng quan hoạt động tiếp nhận, bàn giao</p>
+            </div>
+            <div class="report-arrow">→</div>
+        </div>
+
+        <div class="report-card @(selectedReportType == ReportType.Storage ? "selected" : "")" @onclick="() => SelectReport(ReportType.Storage)">
+            <div class="report-icon storage">🗄️</div>
+            <div class="report-info">
+                <h3>Báo cáo Kho lạnh</h3>
+                <p>Thống kê sử dụng ngăn lưu trữ theo thời gian</p>
+            </div>
+            <div class="report-arrow">→</div>
+        </div>
+
+        <div class="report-card @(selectedReportType == ReportType.Financial ? "selected" : "")" @onclick="() => SelectReport(ReportType.Financial)">
+            <div class="report-icon financial">💰</div>
+            <div class="report-info">
+                <h3>Báo cáo Tài chính</h3>
+                <p>Doanh thu, chi phí lưu trữ theo thời gian</p>
+            </div>
+            <div class="report-arrow">→</div>
+        </div>
+
+        <div class="report-card @(selectedReportType == ReportType.Overdue ? "selected" : "")" @onclick="() => SelectReport(ReportType.Overdue)">
+            <div class="report-icon overdue">⚠️</div>
+            <div class="report-info">
+                <h3>Báo cáo Quá hạn</h3>
+                <p>Danh sách các trường hợp quá thời hạn lưu trữ</p>
+            </div>
+            <div class="report-arrow">→</div>
+        </div>
+    </div>
+
+    <!-- Report Config Card -->
+    <div class="card config-card" id="report-filters">
+        <div class="card-header">
+            <h3 class="card-title">⚙️ Cấu hình báo cáo</h3>
+        </div>
+        <div class="card-body">
+            <!-- Selected Report -->
+            <div class="selected-report">
+                <span class="label">Loại báo cáo:</span>
+                <span class="value">@GetReportTypeName(selectedReportType)</span>
+            </div>
+
+            <!-- Date Range -->
+            <div class="date-range">
+                <div class="form-group">
+                    <label>Từ ngày</label>
+                    <input type="date" class="form-control" @bind="fromDate" max="@DateTime.Now.ToString("yyyy-MM-dd")" />
+                    @if (showDateError)
+                    {
+                        <span class="error-message">@dateErrorMessage</span>
+                    }
+                </div>
+                <div class="form-group">
+                    <label>Đến ngày</label>
+                    <input type="date" class="form-control" @bind="toDate" max="@DateTime.Now.ToString("yyyy-MM-dd")" />
+                </div>
+            </div>
+
+            <!-- Quick Date Presets -->
+            <div class="date-presets">
+                <button class="preset-btn" @onclick="() => SetDatePreset(7)">7 ngày</button>
+                <button class="preset-btn" @onclick="() => SetDatePreset(30)">30 ngày</button>
+                <button class="preset-btn" @onclick="() => SetDatePreset(90)">3 tháng</button>
+                <button class="preset-btn" @onclick="SetThisMonth">Tháng này</button>
+                <button class="preset-btn" @onclick="SetLastMonth">Tháng trước</button>
+                <button class="preset-btn" @onclick="SetThisYear">Năm nay</button>
+            </div>
+
+            <!-- Export Format -->
+            <div class="export-format">
+                <span class="label">Định dạng xuất:</span>
+                <div class="format-options">
+                    <label class="format-option @(exportFormat == "pdf" ? "active" : "")" @onclick="() => SetExportFormat_Pdf()">
+                        <span class="format-icon">📄</span>
+                        <span>PDF</span>
+                    </label>
+                    <label class="format-option @(exportFormat == "excel" ? "active" : "")" @onclick="() => SetExportFormat_Excel()">
+                        <span class="format-icon">📊</span>
+                        <span>Excel</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="actions" id="export-buttons">
+                <button class="btn btn-secondary" @onclick="PreviewReport" disabled="@isLoading">
+                    @if (isLoading && isPreviewLoading)
+                    {
+                        <span>⏳ Đang tải...</span>
+                    }
+                    else
+                    {
+                        <span>👁️ Xem trước</span>
+                    }
+                </button>
+                <button class="btn btn-primary" @onclick="ExportReport" disabled="@isLoading">
+                    @if (isLoading && !isPreviewLoading)
+                    {
+                        <span>⏳ Đang xuất...</span>
+                    }
+                    else
+                    {
+                        <span>📥 Xuất báo cáo</span>
+                    }
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Preview Section -->
+    @if (showPreview)
+    {
+        <div class="card preview-card">
+            <div class="card-header">
+                <h3 class="card-title">👁️ Xem trước báo cáo</h3>
+                <button class="close-preview" @onclick="() => showPreview = false">✕</button>
+            </div>
+            <div class="card-body">
+                @if (isLoading)
+                {
+                    <div class="loading-container">
+                        <div class="loading-spinner"></div>
+                        <p>Đang tải dữ liệu...</p>
+                    </div>
+                }
+                else
+                {
+                    @* Stat Cards for Summary *@
+                    @if (selectedReportType == ReportType.Summary && summaryPreview != null)
+                    {
+                        <StatCards
+                            Labels="@(new[] { "Tiếp nhận", "Trong kho", "Bàn giao", "Doanh thu" })"
+                            Values="@(new[] { summaryPreview.TotalReceived.ToString(), summaryPreview.TotalInStorage.ToString(), summaryPreview.TotalHandedOver.ToString(), summaryPreview.TotalRevenue.ToString("N0") + "đ" })"
+                            Icons="@(new[] { "📥", "🗄️", "📤", "💰" })"
+                            IconClasses="@(new[] { "primary", "info", "success", "warning" })"
+                            EnableEmailButton="true"
+                            ReportType="Summary"
+                            FromDate="@fromDate"
+                            ToDate="@toDate"
+                            ExportFormat="@exportFormat"
+                            OnSendEmail="HandleSendEmailAsync" />
+                    }
+
+                    @if (selectedReportType == ReportType.Storage && storagePreview != null)
+                    {
+                        <StatCards
+                            Labels="@(new[] { "Tổng ngăn", "Đang dùng", "Trống", "Tỷ lệ" })"
+                            Values="@(new[] { storagePreview.TotalSlots.ToString(), storagePreview.OccupiedSlots.ToString(), storagePreview.AvailableSlots.ToString(), storagePreview.UsagePercentage.ToString() + "%" })"
+                            Icons="@(new[] { "📦", "✅", "⬜", "📊" })"
+                            IconClasses="@(new[] { "primary", "warning", "success", "info" })"
+                            HighlightTypes="@(new[] { "", storagePreview.UsagePercentage > 80 ? "warning" : "", storagePreview.UsagePercentage < 20 ? "success" : "", storagePreview.UsagePercentage > 90 ? "danger" : "" })"
+                            EnableEmailButton="true"
+                            ReportType="Storage"
+                            FromDate="@fromDate"
+                            ToDate="@toDate"
+                            ExportFormat="@exportFormat"
+                            OnSendEmail="HandleSendEmailAsync" />
+                    }
+
+                    @if (selectedReportType == ReportType.Financial && financialPreview != null)
+                    {
+                        <StatCards
+                            Labels="@(new[] { "Tổng doanh thu", "Đã thanh toán", "Chưa thanh toán", "Số ca" })"
+                            Values="@(new[] { financialPreview.TotalRevenue.ToString("N0") + "đ", financialPreview.PaidAmount.ToString("N0") + "đ", financialPreview.UnpaidAmount.ToString("N0") + "đ", financialPreview.TotalCases.ToString() })"
+                            Icons="@(new[] { "💰", "✅", "⏳", "📋" })"
+                            IconClasses="@(new[] { "success", "success", "warning", "info" })"
+                            HighlightTypes="@(new[] { "", "", financialPreview.UnpaidAmount > 0 ? "warning" : "", "" })"
+                            EnableEmailButton="true"
+                            ReportType="Financial"
+                            FromDate="@fromDate"
+                            ToDate="@toDate"
+                            ExportFormat="@exportFormat"
+                            OnSendEmail="HandleSendEmailAsync" />
+                    }
+
+                    @if (selectedReportType == ReportType.Overdue && overduePreview != null)
+                    {
+                        <StatCards
+                            Labels="@(new[] { "Tổng quá hạn", "Nghiêm trọng", "Cảnh báo", "Ngưỡng" })"
+                            Values="@(new[] { overduePreview.TotalOverdueCount.ToString(), overduePreview.CriticalCount.ToString(), overduePreview.WarningCount.ToString(), overduePreview.WarningThresholdDays.ToString() + " ngày" })"
+                            Icons="@(new[] { "⚠️", "🔴", "🟡", "⏱️" })"
+                            IconClasses="@(new[] { "warning", "danger", "warning", "info" })"
+                            HighlightTypes="@(new[] { overduePreview.TotalOverdueCount > 0 ? "warning" : "", overduePreview.CriticalCount > 0 ? "danger" : "", overduePreview.WarningCount > 0 ? "warning" : "", "" })"
+                            EnableEmailButton="true"
+                            ReportType="Overdue"
+                            FromDate="@fromDate"
+                            ToDate="@toDate"
+                            ExportFormat="@exportFormat"
+                            OnSendEmail="HandleSendEmailAsync" />
+                    }
+                    
+                    @switch (selectedReportType)
+                    {
+                        case ReportType.Summary:
+                            @if (summaryPreview != null)
+                            {
+                                <div class="preview-content">
+                                    <!-- Summary Stats -->
+                                    <div class="preview-stats">
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@summaryPreview.TotalReceived</span>
+                                            <span class="stat-label">Tiếp nhận</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@summaryPreview.TotalInStorage</span>
+                                            <span class="stat-label">Đang lưu kho</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@summaryPreview.TotalHandedOver</span>
+                                            <span class="stat-label">Bàn giao</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@summaryPreview.TotalRevenue.ToString("N0")đ</span>
+                                            <span class="stat-label">Doanh thu</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Storage Capacity -->
+                                    <div class="preview-section">
+                                        <h4>Công suất kho lạnh</h4>
+                                        <div class="storage-stats">
+                                            <div class="stat-item">
+                                                <span class="label">Tổng ngăn:</span>
+                                                <span class="value">@summaryPreview.TotalStorageSlots</span>
+                                            </div>
+                                            <div class="stat-item">
+                                                <span class="label">Đang dùng:</span>
+                                                <span class="value occupied">@summaryPreview.OccupiedSlots</span>
+                                            </div>
+                                            <div class="stat-item">
+                                                <span class="label">Trống:</span>
+                                                <span class="value available">@summaryPreview.AvailableSlots</span>
+                                            </div>
+                                            <div class="stat-item">
+                                                <span class="label">Tỷ lệ:</span>
+                                                <span class="value">@summaryPreview.UsagePercentage%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Daily Stats -->
+                                    @if (summaryPreview.DailyStats.Any())
+                                    {
+                                        <div class="preview-section">
+                                            <h4>Chi tiết theo ngày (10 ngày gần nhất)</h4>
+                                            <div class="preview-table-container">
+                                                <table class="preview-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Ngày</th>
+                                                            <th>Tiếp nhận</th>
+                                                            <th>Bàn giao</th>
+                                                            <th>Doanh thu</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var item in summaryPreview.DailyStats.OrderByDescending(d => d.Date).Take(10))
+                                                        {
+                                                            <tr>
+                                                                <td>@item.Date.ToString("dd/MM/yyyy")</td>
+                                                                <td class="positive">+@item.ReceivedCount</td>
+                                                                <td class="negative">-@item.HandedOverCount</td>
+                                                                <td class="revenue">@item.Revenue.ToString("N0")đ</td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="no-data">Không có dữ liệu để hiển thị</div>
+                            }
+                            break;
+
+                        case ReportType.Storage:
+                            @if (storagePreview != null)
+                            {
+                                <div class="preview-content">
+                                    <div class="preview-stats">
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@storagePreview.TotalSlots</span>
+                                            <span class="stat-label">Tổng ngăn</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@storagePreview.OccupiedSlots</span>
+                                            <span class="stat-label">Đang dùng</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@storagePreview.AvailableSlots</span>
+                                            <span class="stat-label">Trống</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@storagePreview.UsagePercentage%</span>
+                                            <span class="stat-label">Tỷ lệ sử dụng</span>
+                                        </div>
+                                    </div>
+
+                                    @if (storagePreview.ZoneDetails.Any())
+                                    {
+                                        <div class="preview-section">
+                                            <h4>Thống kê theo khu</h4>
+                                            <div class="preview-table-container">
+                                                <table class="preview-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Khu</th>
+                                                            <th>Tổng</th>
+                                                            <th>Đang dùng</th>
+                                                            <th>Trống</th>
+                                                            <th>Tỷ lệ</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var zone in storagePreview.ZoneDetails)
+                                                        {
+                                                            <tr>
+                                                                <td>@zone.Zone</td>
+                                                                <td>@zone.TotalSlots</td>
+                                                                <td class="occupied">@zone.OccupiedSlots</td>
+                                                                <td class="available">@zone.AvailableSlots</td>
+                                                                <td>@zone.UsagePercentage%</td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="no-data">Không có dữ liệu để hiển thị</div>
+                            }
+                            break;
+
+                        case ReportType.Financial:
+                            @if (financialPreview != null)
+                            {
+                                <div class="preview-content">
+                                    <div class="preview-stats">
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@financialPreview.TotalRevenue.ToString("N0")đ</span>
+                                            <span class="stat-label">Tổng doanh thu</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@financialPreview.PaidAmount.ToString("N0")đ</span>
+                                            <span class="stat-label">Đã thanh toán</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@financialPreview.UnpaidAmount.ToString("N0")đ</span>
+                                            <span class="stat-label">Chưa thanh toán</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@financialPreview.TotalCases</span>
+                                            <span class="stat-label">Tổng số ca</span>
+                                        </div>
+                                    </div>
+
+                                    @if (financialPreview.Details.Any())
+                                    {
+                                        <div class="preview-section">
+                                            <h4>Chi tiết tài chính (10 ca gần nhất)</h4>
+                                            <div class="preview-table-container">
+                                                <table class="preview-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Họ tên</th>
+                                                            <th>Ngăn</th>
+                                                            <th>Số ngày</th>
+                                                            <th>Chi phí</th>
+                                                            <th>Trạng thái</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var detail in financialPreview.Details.Take(10))
+                                                        {
+                                                            <tr>
+                                                                <td>@detail.FullName</td>
+                                                                <td>@detail.StorageLocation</td>
+                                                                <td>@detail.DaysInStorage</td>
+                                                                <td class="revenue">@detail.TotalCost.ToString("N0")đ</td>
+                                                                <td>
+                                                                    <span class="@(detail.Status == "HandedOver" ? "status-success" : "status-warning")">
+                                                                        @(detail.Status == "HandedOver" ? "Đã bàn giao" : "Đang lưu")
+                                                                    </span>
+                                                                </td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="no-data">Không có dữ liệu để hiển thị</div>
+                            }
+                            break;
+
+                        case ReportType.Overdue:
+                            @if (overduePreview != null)
+                            {
+                                <div class="preview-content">
+                                    <div class="preview-stats">
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@overduePreview.TotalOverdueCount</span>
+                                            <span class="stat-label">Tổng quá hạn</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value alert">@overduePreview.CriticalCount</span>
+                                            <span class="stat-label">Nghiêm trọng</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value warning">@overduePreview.WarningCount</span>
+                                            <span class="stat-label">Cảnh báo</span>
+                                        </div>
+                                        <div class="preview-stat">
+                                            <span class="stat-value">@overduePreview.WarningThresholdDays ngày</span>
+                                            <span class="stat-label">Ngưỡng cảnh báo</span>
+                                        </div>
+                                    </div>
+
+                                    @if (overduePreview.OverdueCorpses.Any())
+                                    {
+                                        <div class="preview-section">
+                                            <h4>Danh sách quá hạn</h4>
+                                            <div class="preview-table-container">
+                                                <table class="preview-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Họ tên</th>
+                                                            <th>Ngăn</th>
+                                                            <th>Số ngày lưu</th>
+                                                            <th>Mức độ</th>
+                                                            <th>Liên hệ</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var corpse in overduePreview.OverdueCorpses.Take(10))
+                                                        {
+                                                            <tr>
+                                                                <td>@corpse.FullName</td>
+                                                                <td>@corpse.StorageLocation</td>
+                                                                <td class="@(corpse.SeverityLevel == "Critical" ? "alert" : "warning")">
+                                                                    @corpse.DaysInStorage ngày
+                                                                </td>
+                                                                <td>
+                                                                    <span class="severity-badge @corpse.SeverityLevel.ToLower()">
+                                                                        @(corpse.SeverityLevel == "Critical" ? "🔴 Nghiêm trọng" : "⚠️ Cảnh báo")
+                                                                    </span>
+                                                                </td>
+                                                                <td class="contact-info">@corpse.FamilyContactPhone</td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="no-data">Không có dữ liệu để hiển thị</div>
+                            }
+                            break;
+                    }
+                }
+            </div>
+        </div>
+    }
+
+    <!-- Recent Exports -->
+    <div class="card recent-card">
+        <div class="card-header">
+            <h3 class="card-title">📁 Báo cáo gần đây</h3>
+        </div>
+        <div class="card-body">
+            <div class="recent-list">
+                @if (recentExports.Count == 0)
+                {
+                    <div class="no-data">Chưa có báo cáo nào được xuất</div>
+                }
+                else
+                {
+                    @foreach (var export in recentExports)
+                    {
+                        <div class="recent-item">
+                            <div class="recent-icon">@GetFormatIcon(export.Format)</div>
+                            <div class="recent-info">
+                                <div class="recent-name">@export.Name</div>
+                                <div class="recent-meta">@export.CreatedAt.ToString("dd/MM/yyyy HH:mm") • @export.Format.ToUpper()</div>
+                            </div>
+                            <button class="btn-download" @onclick="() => DownloadExport(export)" disabled="@export.IsDownloading" title="Tải lại">
+                                @if (export.IsDownloading)
+                                {
+                                    <div class="btn-loading"></div>
+                                }
+                                else
+                                {
+                                    <span>📥</span>
+                                }
+                            </button>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .reports-page {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .page-title {
+        font-size: 24px;
+        font-weight: 700;
+        color: #f8fafc;
+        margin: 0;
+    }
+
+    .page-subtitle {
+        color: #64748b;
+        font-size: 14px;
+        margin: 4px 0 0 0;
+    }
+
+    /* Report Types */
+    .report-types {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 16px;
+    }
+
+    .report-card {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 20px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .report-card:hover {
+        border-color: #4f46e5;
+        transform: translateY(-2px);
+    }
+
+    .report-card.selected {
+        border-color: #4f46e5;
+        background: rgba(79, 70, 229, 0.1);
+    }
+
+    .report-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 26px;
+    }
+
+    .report-icon.summary { background: rgba(59, 130, 246, 0.15); }
+    .report-icon.storage { background: rgba(16, 185, 129, 0.15); }
+    .report-icon.financial { background: rgba(245, 158, 11, 0.15); }
+    .report-icon.overdue { background: rgba(239, 68, 68, 0.15); }
+
+    .report-info {
+        flex: 1;
+    }
+
+    .report-info h3 {
+        margin: 0 0 6px 0;
+        font-size: 16px;
+        font-weight: 600;
+        color: #f8fafc;
+    }
+
+    .report-info p {
+        margin: 0;
+        font-size: 13px;
+        color: #64748b;
+    }
+
+    .report-arrow {
+        font-size: 20px;
+        color: #64748b;
+    }
+
+    /* Config Card */
+    .config-card .card-body {
+        padding: 24px;
+    }
+
+    .selected-report {
+        display: flex;
+        justify-content: space-between;
+        padding: 14px 18px;
+        background: #334155;
+        border-radius: 10px;
+        margin-bottom: 20px;
+    }
+
+    .selected-report .label {
+        color: #94a3b8;
+        font-size: 14px;
+    }
+
+    .selected-report .value {
+        color: #f8fafc;
+        font-weight: 600;
+    }
+
+    .date-range {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin-bottom: 16px;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 13px;
+        color: #94a3b8;
+        margin-bottom: 8px;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 12px 14px;
+        background: #334155;
+        border: 1px solid #475569;
+        border-radius: 10px;
+        color: #f8fafc;
+        font-size: 14px;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #4f46e5;
+    }
+
+    .date-presets {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+    }
+
+    .preset-btn {
+        padding: 8px 14px;
+        background: #334155;
+        border: 1px solid #475569;
+        border-radius: 8px;
+        color: #94a3b8;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .preset-btn:hover {
+        border-color: #4f46e5;
+        color: #f8fafc;
+    }
+
+    .export-format {
+        margin-bottom: 24px;
+    }
+
+    .export-format .label {
+        display: block;
+        font-size: 13px;
+        color: #94a3b8;
+        margin-bottom: 12px;
+    }
+
+    .format-options {
+        display: flex;
+        gap: 12px;
+    }
+
+    .format-option {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 16px;
+        background: #334155;
+        border: 2px solid #475569;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .format-option input {
+        display: none;
+    }
+
+    .format-option:hover {
+        border-color: #4f46e5;
+    }
+
+    .format-option.active {
+        border-color: #4f46e5;
+        background: rgba(79, 70, 229, 0.1);
+    }
+
+    .format-icon {
+        font-size: 28px;
+    }
+
+    .format-option span:last-child {
+        font-size: 13px;
+        color: #f8fafc;
+    }
+
+    .actions {
+        display: flex;
+        gap: 12px;
+        justify-content: flex-end;
+    }
+
+    /* Preview Card */
+    .preview-card .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .close-preview {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 18px;
+        cursor: pointer;
+    }
+
+    .loading-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 40px;
+        color: #94a3b8;
+    }
+
+    .preview-stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    .preview-stat {
+        padding: 16px;
+        background: #334155;
+        border-radius: 10px;
+        text-align: center;
+    }
+
+    .preview-stat .stat-value {
+        display: block;
+        font-size: 22px;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+
+    .preview-stat .stat-label {
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .preview-table-container {
+        overflow-x: auto;
+    }
+
+    .preview-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .preview-table th {
+        background: #334155;
+        padding: 12px 16px;
+        text-align: left;
+        font-weight: 600;
+        color: #94a3b8;
+        font-size: 13px;
+    }
+
+    .preview-table td {
+        padding: 12px 16px;
+        border-bottom: 1px solid #334155;
+        color: #f8fafc;
+        font-size: 14px;
+    }
+
+    .preview-table .positive { color: #10b981; }
+    .preview-table .negative { color: #f59e0b; }
+    .preview-table .revenue { color: #3b82f6; font-weight: 500; }
+
+    .more-data {
+        text-align: center;
+        padding: 12px;
+        color: #64748b;
+        font-size: 13px;
+    }
+
+    /* Recent Card */
+    .recent-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .recent-item {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px;
+        background: #334155;
+        border-radius: 10px;
+    }
+
+    .recent-icon {
+        font-size: 24px;
+    }
+
+    .recent-info {
+        flex: 1;
+    }
+
+    .recent-name {
+        font-size: 14px;
+        font-weight: 500;
+        color: #f8fafc;
+    }
+
+    .recent-meta {
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .btn-download {
+        width: 40px;
+        height: 40px;
+        border: none;
+        background: rgba(79, 70, 229, 0.2);
+        border-radius: 10px;
+        cursor: pointer;
+        font-size: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+    }
+
+    .btn-download:hover:not(:disabled) {
+        background: rgba(79, 70, 229, 0.4);
+        transform: scale(1.05);
+    }
+
+    .btn-download:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+
+    .btn-loading {
+        width: 18px;
+        height: 18px;
+        border: 2px solid #4f46e5;
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+    }
+
+    @@keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+
+    .no-data {
+        text-align: center;
+        color: #64748b;
+        padding: 40px;
+    }
+
+    .error-message {
+        color: #ef4444;
+        font-size: 12px;
+        margin-top: 4px;
+        display: block;
+    }
+
+    .preview-section {
+        margin-top: 24px;
+        padding-top: 20px;
+        border-top: 1px solid #334155;
+    }
+
+    .preview-section h4 {
+        font-size: 14px;
+        font-weight: 600;
+        color: #f8fafc;
+        margin-bottom: 12px;
+    }
+
+    .storage-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 12px;
+    }
+
+    .stat-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px;
+        background: #334155;
+        border-radius: 8px;
+    }
+
+    .stat-item .label {
+        font-size: 12px;
+        color: #94a3b8;
+    }
+
+    .stat-item .value {
+        font-size: 14px;
+        font-weight: 600;
+        color: #f8fafc;
+    }
+
+    .stat-item .value.occupied {
+        color: #f59e0b;
+    }
+
+    .stat-item .value.available {
+        color: #10b981;
+    }
+
+    /* Additional preview styles */
+    .preview-table .occupied {
+        color: #f59e0b;
+    }
+
+    .preview-table .available {
+        color: #10b981;
+    }
+
+    .preview-table .alert {
+        color: #ef4444;
+        font-weight: 600;
+    }
+
+    .preview-table .warning {
+        color: #f59e0b;
+        font-weight: 600;
+    }
+
+    .preview-table .contact-info {
+        font-family: monospace;
+        color: #94a3b8;
+        font-size: 13px;
+    }
+
+    .status-success {
+        display: inline-block;
+        padding: 4px 10px;
+        background: rgba(16, 185, 129, 0.2);
+        color: #10b981;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .status-warning {
+        display: inline-block;
+        padding: 4px 10px;
+        background: rgba(245, 158, 11, 0.2);
+        color: #f59e0b;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .severity-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .severity-badge.critical {
+        background: rgba(239, 68, 68, 0.2);
+        color: #ef4444;
+    }
+
+    .severity-badge.warning {
+        background: rgba(245, 158, 11, 0.2);
+        color: #f59e0b;
+    }
+
+    .stat-value.alert {
+        color: #ef4444;
+    }
+
+    .stat-value.warning {
+        color: #f59e0b;
+    }
+</style>
+
+@code {
+    private enum ReportType { Summary, Storage, Financial, Overdue }
+    
+    private ReportType selectedReportType = ReportType.Summary;
+    private DateTime fromDate = DateTime.Now.AddDays(-30);
+    private DateTime toDate = DateTime.Now;
+    private string exportFormat = "pdf";
+    private bool isLoading = false;
+    private bool showPreview = false;
+    private bool isPreviewLoading = false;
+    private bool showDateError = false;
+    private string dateErrorMessage = "";
+    
+    // Different preview data types
+    private ReportSummaryDto? summaryPreview = null;
+    private StorageReportDto? storagePreview = null;
+    private FinancialReportDto? financialPreview = null;
+    private OverdueReportDto? overduePreview = null;
+    
+    private List<RecentExport> recentExports = new();
+
+    protected override void OnInitialized()
+    {
+        NavService.NavigateToReports();
+        LoadRecentExports();
+    }
+
+    private void LoadRecentExports()
+    {
+        // Load from local storage or temp list
+        recentExports = new List<RecentExport>();
+    }
+
+    private void SelectReport(ReportType type)
+    {
+        selectedReportType = type;
+        showDateError = false;
+        showPreview = false; // Reset preview when changing report type
+    }
+
+    private void SetExportFormat_Pdf() => exportFormat = "pdf";
+    private void SetExportFormat_Excel() => exportFormat = "excel";
+
+    private string GetReportTypeName(ReportType type)
+    {
+        return type switch
+        {
+            ReportType.Summary => "📈 Báo cáo Tổng hợp",
+            ReportType.Storage => "🗄️ Báo cáo Kho lạnh",
+            ReportType.Financial => "💰 Báo cáo Tài chính",
+            ReportType.Overdue => "⚠️ Báo cáo Quá hạn",
+            _ => ""
+        };
+    }
+
+    private void SetDatePreset(int days)
+    {
+        toDate = DateTime.Now;
+        fromDate = DateTime.Now.AddDays(-days);
+        showDateError = false;
+    }
+
+    private void SetThisMonth()
+    {
+        fromDate = new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+        toDate = DateTime.Now;
+        showDateError = false;
+    }
+
+    private void SetLastMonth()
+    {
+        var lastMonth = DateTime.Now.AddMonths(-1);
+        fromDate = new DateTime(lastMonth.Year, lastMonth.Month, 1);
+        toDate = new DateTime(lastMonth.Year, lastMonth.Month, DateTime.DaysInMonth(lastMonth.Year, lastMonth.Month));
+        showDateError = false;
+    }
+
+    private void SetThisYear()
+    {
+        fromDate = new DateTime(DateTime.Now.Year, 1, 1);
+        toDate = DateTime.Now;
+        showDateError = false;
+    }
+
+    private bool ValidateDateRange()
+    {
+        if (fromDate > toDate)
+        {
+            showDateError = true;
+            dateErrorMessage = "Ngày bắt đầu không thể lớn hơn ngày kết thúc";
+            return false;
+        }
+
+        if (toDate > DateTime.Now)
+        {
+            showDateError = true;
+            dateErrorMessage = "Ngày kết thúc không thể lớn hơn ngày hiện tại";
+            return false;
+        }
+
+        showDateError = false;
+        return true;
+    }
+
+    private async Task PreviewReport()
+    {
+        if (!ValidateDateRange())
+        {
+            Toast.ShowError(dateErrorMessage);
+            return;
+        }
+
+        isLoading = true;
+        showPreview = true;
+        isPreviewLoading = true;
+        
+        try
+        {
+            // Call appropriate API based on report type
+            switch (selectedReportType)
+            {
+                case ReportType.Summary:
+                    summaryPreview = await ReportApiService.GetReportSummaryAsync(fromDate, toDate);
+                    if (summaryPreview != null)
+                        Toast.ShowSuccess("Đã tải báo cáo tổng hợp");
+                    else
+                        Toast.ShowError("Không thể tải báo cáo tổng hợp");
+                    break;
+                    
+                case ReportType.Storage:
+                    storagePreview = await ReportApiService.GetStorageReportAsync(fromDate, toDate);
+                    if (storagePreview != null)
+                        Toast.ShowSuccess("Đã tải báo cáo kho lạnh");
+                    else
+                        Toast.ShowError("Không thể tải báo cáo kho lạnh");
+                    break;
+                    
+                case ReportType.Financial:
+                    financialPreview = await ReportApiService.GetFinancialReportAsync(fromDate, toDate);
+                    if (financialPreview != null)
+                        Toast.ShowSuccess("Đã tải báo cáo tài chính");
+                    else
+                        Toast.ShowError("Không thể tải báo cáo tài chính");
+                    break;
+                    
+                case ReportType.Overdue:
+                    overduePreview = await ReportApiService.GetOverdueReportAsync(15);
+                    if (overduePreview != null)
+                        Toast.ShowSuccess("Đã tải báo cáo quá hạn");
+                    else
+                        Toast.ShowError("Không thể tải báo cáo quá hạn");
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi tải dữ liệu: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            isPreviewLoading = false;
+        }
+    }
+
+    private async Task ExportReport()
+    {
+        if (!ValidateDateRange())
+        {
+            Toast.ShowError(dateErrorMessage);
+            return;
+        }
+
+        isLoading = true;
+        
+        try
+        {
+            byte[]? fileData = null;
+            string fileName = "";
+
+            // Call appropriate API based on report type and format
+            if (exportFormat == "pdf")
+            {
+                switch (selectedReportType)
+                {
+                    case ReportType.Summary:
+                        fileData = await ReportApiService.ExportSummaryPdfAsync(fromDate, toDate);
+                        fileName = $"BaoCaoTongHop_{DateTime.Now:ddMMyyyy_HHmmss}.pdf";
+                        break;
+                    case ReportType.Financial:
+                        fileData = await ReportApiService.ExportFinancialPdfAsync(fromDate, toDate);
+                        fileName = $"BaoCaoTaiChinh_{DateTime.Now:ddMMyyyy_HHmmss}.pdf";
+                        break;
+                    case ReportType.Storage:
+                        fileData = await ReportApiService.ExportStoragePdfAsync(fromDate, toDate);
+                        fileName = $"BaoCaoKhoLanh_{DateTime.Now:ddMMyyyy_HHmmss}.pdf";
+                        break;
+                    case ReportType.Overdue:
+                        fileData = await ReportApiService.ExportOverduePdfAsync(15);
+                        fileName = $"BaoCaoQuaHan_{DateTime.Now:ddMMyyyy_HHmmss}.pdf";
+                        break;
+                }
+            }
+            else // Excel
+            {
+                switch (selectedReportType)
+                {
+                    case ReportType.Summary:
+                        fileData = await ReportApiService.ExportSummaryExcelAsync(fromDate, toDate);
+                        fileName = $"BaoCaoTongHop_{DateTime.Now:ddMMyyyy_HHmmss}.xlsx";
+                        break;
+                    case ReportType.Financial:
+                        fileData = await ReportApiService.ExportFinancialExcelAsync(fromDate, toDate);
+                        fileName = $"BaoCaoTaiChinh_{DateTime.Now:ddMMyyyy_HHmmss}.xlsx";
+                        break;
+                    case ReportType.Storage:
+                        fileData = await ReportApiService.ExportStorageExcelAsync(fromDate, toDate);
+                        fileName = $"BaoCaoKhoLanh_{DateTime.Now:ddMMyyyy_HHmmss}.xlsx";
+                        break;
+                    case ReportType.Overdue:
+                        fileData = await ReportApiService.ExportOverdueExcelAsync(15);
+                        fileName = $"BaoCaoQuaHan_{DateTime.Now:ddMMyyyy_HHmmss}.xlsx";
+                        break;
+                }
+            }
+
+            if (fileData != null && fileData.Length > 0)
+            {
+                // Save file to local storage
+                var filePath = await SaveFileAsync(fileName, fileData);
+                
+                if (!string.IsNullOrEmpty(filePath))
+                {
+                    // Add to recent exports
+                    var reportName = GetReportTypeName(selectedReportType)
+                        .Replace("📈 ", "")
+                        .Replace("🗄️ ", "")
+                        .Replace("💰 ", "")
+                        .Replace("⚠️ ", "");
+                    
+                    var newExport = new RecentExport
+                    {
+                        Name = $"{reportName} {fromDate:dd/MM} - {toDate:dd/MM/yyyy}",
+                        Format = exportFormat,
+                        CreatedAt = DateTime.Now,
+                        FilePath = filePath
+                    };
+                    recentExports.Insert(0, newExport);
+
+                    // Keep only last 10 exports
+                    if (recentExports.Count > 10)
+                    {
+                        recentExports = recentExports.Take(10).ToList();
+                    }
+
+                    Toast.ShowSuccess($"Đã xuất báo cáo {exportFormat.ToUpper()} thành công!");
+                    
+                    // Open the file
+                    await OpenFileAsync(filePath);
+                }
+            }
+            else
+            {
+                Toast.ShowError("Không thể xuất báo cáo");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi xuất báo cáo: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task<string> SaveFileAsync(string fileName, byte[] fileData)
+    {
+        try
+        {
+            string folderPath = GetReportsFolderPath();
+
+            if (!Directory.Exists(folderPath))
+            {
+                Directory.CreateDirectory(folderPath);
+            }
+
+            var fullPath = Path.Combine(folderPath, fileName);
+            await File.WriteAllBytesAsync(fullPath, fileData);
+
+            return fullPath;
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi lưu file: {ex.Message}");
+            return string.Empty;
+        }
+    }
+
+    private string GetReportsFolderPath()
+    {
+#if WINDOWS
+        var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        return Path.Combine(documentsPath, "MorgueManager", "Reports");
+#elif ANDROID
+        return Path.Combine(FileSystem.AppDataDirectory, "Reports");
+#else
+        return Path.Combine(FileSystem.AppDataDirectory, "Reports");
+#endif
+    }
+
+    private async Task DownloadExport(RecentExport export)
+    {
+        if (string.IsNullOrEmpty(export.FilePath) || !File.Exists(export.FilePath))
+        {
+            Toast.ShowError("File không tồn tại");
+            return;
+        }
+
+        export.IsDownloading = true;
+        StateHasChanged();
+
+        try
+        {
+            await OpenFileAsync(export.FilePath);
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi mở file: {ex.Message}");
+        }
+        finally
+        {
+            export.IsDownloading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenFileAsync(string filePath)
+    {
+        try
+        {
+            if (!File.Exists(filePath))
+            {
+                Toast.ShowError("File không tồn tại");
+                return;
+            }
+
+#if WINDOWS
+            var processStartInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = filePath,
+                UseShellExecute = true
+            };
+            System.Diagnostics.Process.Start(processStartInfo);
+            Toast.ShowSuccess("Đã mở file thành công!");
+#elif ANDROID
+            await Launcher.Default.OpenAsync(new OpenFileRequest
+            {
+                File = new ReadOnlyFile(filePath),
+                Title = "Mở báo cáo"
+            });
+            Toast.ShowSuccess("Đã mở file thành công!");
+#else
+            Toast.ShowInfo($"File được lưu tại: {filePath}");
+#endif
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Không thể mở file: {ex.Message}");
+        }
+    }
+
+    private string GetFormatIcon(string format)
+    {
+        return format.ToLower() switch
+        {
+            "pdf" => "📄",
+            "excel" => "📊",
+            _ => "📁"
+        };
+    }
+
+    // Handle send email event from StatCards
+    private async Task HandleSendEmailAsync(SendReportEmailRequest request)
+    {
+        try
+        {
+            var (success, message) = await EmailApiService.SendReportEmailAsync(request);
+            
+            if (success)
+            {
+                Toast.ShowSuccess(message);
+            }
+            else
+            {
+                Toast.ShowError(message);
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi gửi email: {ex.Message}");
+        }
+    }
+
+    // Helper class
+    private class RecentExport
+    {
+        public string Name { get; set; } = "";
+        public string Format { get; set; } = "";
+        public DateTime CreatedAt { get; set; }
+        public string FilePath { get; set; } = "";
+        public bool IsDownloading { get; set; } = false;
+    }
+}

@@ -1,0 +1,682 @@
+﻿@namespace MorgueManager.MauiApp.Components.Reports
+@using MorgueManager.Core.DTOs
+@inject AuthStateService AuthState
+
+<div class="stat-cards-grid">
+    @for (int i = 0; i < Math.Min(4, Labels?.Length ?? 0); i++)
+    {
+        var index = i;
+        <div class="stat-card @HighlightClass(index)">
+            <div class="stat-icon @IconClass(index)">@GetIcon(index)</div>
+            <div class="stat-content">
+                <div class="stat-value">@GetValue(index)</div>
+                <div class="stat-label">@GetLabel(index)</div>
+            </div>
+            @if (GetTrend(index) != null)
+            {
+                var trend = GetTrend(index)!.Value;
+                <div class="stat-trend @(trend > 0 ? "positive" : "negative")">
+                    @(trend > 0 ? "↑" : "↓") @Math.Abs(trend)%
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Email Button (if enabled AND user is Admin) -->
+@if (EnableEmailButton && AuthState.IsAdmin)
+{
+    <div class="email-action-container">
+        <button class="btn btn-email" @onclick="ShowEmailModal" disabled="@IsEmailSending">
+            @if (IsEmailSending)
+            {
+                <span class="btn-loading-icon">⏳</span>
+                <span>Đang gửi...</span>
+            }
+            else
+            {
+                <span class="btn-icon">📧</span>
+                <span>Gửi báo cáo qua Email</span>
+            }
+        </button>
+    </div>
+}
+else if (EnableEmailButton && !AuthState.IsAdmin)
+{
+    <div class="email-action-container">
+        <div class="permission-notice">
+            <span class="notice-icon">🔒</span>
+            <span>Chỉ Admin mới có quyền gửi email báo cáo</span>
+        </div>
+    </div>
+}
+
+<!-- Email Modal -->
+@if (showEmailModal)
+{
+    <div class="modal-overlay" @onclick="CloseEmailModal">
+        <div class="modal-container" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3 class="modal-title">📧 Gửi báo cáo qua Email</h3>
+                <button class="modal-close" @onclick="CloseEmailModal">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Email người nhận <span class="required">*</span></label>
+                    <input type="email" 
+                           class="form-control" 
+                           @bind="emailRecipient" 
+                           placeholder="nguoinhan@example.com" />
+                    <small class="form-hint">Nhập email người nhận. Có thể nhập nhiều email cách nhau bởi dấu phẩy.</small>
+                </div>
+
+                <div class="form-group">
+                    <label>CC (tùy chọn)</label>
+                    <input type="email" 
+                           class="form-control" 
+                           @bind="emailCc" 
+                           placeholder="cc@example.com" />
+                </div>
+
+                <div class="form-group">
+                    <label>Tiêu đề email</label>
+                    <input type="text" 
+                           class="form-control" 
+                           @bind="emailSubject" 
+                           placeholder="Tự động tạo nếu để trống" />
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" @bind="attachFileToEmail" />
+                        <span>Đính kèm file báo cáo</span>
+                    </label>
+                </div>
+
+                @if (!string.IsNullOrEmpty(emailError))
+                {
+                    <div class="alert alert-error">
+                        <span class="alert-icon">⚠️</span>
+                        <span>@emailError</span>
+                    </div>
+                }
+
+                @if (emailSendSuccess)
+                {
+                    <div class="alert alert-success">
+                        <span class="alert-icon">✅</span>
+                        <span>Email đã được gửi thành công!</span>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseEmailModal" disabled="@IsEmailSending">
+                    Hủy
+                </button>
+                <button class="btn btn-primary" @onclick="SendEmailReport" disabled="@IsEmailSending">
+                    @if (IsEmailSending)
+                    {
+                        <span>⏳ Đang gửi...</span>
+                    }
+                    else
+                    {
+                        <span>📤 Gửi Email</span>
+                    }
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .stat-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    @@media (max-width: 1200px) {
+        .stat-cards-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+
+    @@media (max-width: 600px) {
+        .stat-cards-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .stat-card {
+        position: relative;
+        padding: 20px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition: all 0.2s;
+        overflow: hidden;
+    }
+
+    .stat-card:hover {
+        border-color: #4f46e5;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2);
+    }
+
+    .stat-card.highlight-success {
+        border-color: #10b981;
+        background: rgba(16, 185, 129, 0.05);
+    }
+
+    .stat-card.highlight-warning {
+        border-color: #f59e0b;
+        background: rgba(245, 158, 11, 0.05);
+    }
+
+    .stat-card.highlight-danger {
+        border-color: #ef4444;
+        background: rgba(239, 68, 68, 0.05);
+    }
+
+    .stat-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        flex-shrink: 0;
+    }
+
+    .stat-icon.primary { background: rgba(79, 70, 229, 0.15); }
+    .stat-icon.success { background: rgba(16, 185, 129, 0.15); }
+    .stat-icon.warning { background: rgba(245, 158, 11, 0.15); }
+    .stat-icon.danger { background: rgba(239, 68, 68, 0.15); }
+    .stat-icon.info { background: rgba(59, 130, 246, 0.15); }
+
+    .stat-content {
+        flex: 1;
+    }
+
+    .stat-value {
+        font-size: 26px;
+        font-weight: 700;
+        color: #f8fafc;
+        margin-bottom: 4px;
+        line-height: 1;
+    }
+
+    .stat-label {
+        font-size: 13px;
+        color: #94a3b8;
+    }
+
+    .stat-trend {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .stat-trend.positive {
+        background: rgba(16, 185, 129, 0.2);
+        color: #10b981;
+    }
+
+    .stat-trend.negative {
+        background: rgba(239, 68, 68, 0.2);
+        color: #ef4444;
+    }
+
+    /* Email Button */
+    .email-action-container {
+        margin-top: 16px;
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .btn-email {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 24px;
+        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        color: white;
+        border: none;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+        box-shadow: 0 2px 8px rgba(79, 70, 229, 0.3);
+    }
+
+    .btn-email:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
+    }
+
+    .btn-email:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    .btn-icon, .btn-loading-icon {
+        font-size: 18px;
+    }
+
+    /* Modal */
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.75);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+    }
+
+    .modal-container {
+        background: #1e293b;
+        border-radius: 16px;
+        width: 100%;
+        max-width: 600px;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 24px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .modal-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 24px;
+        cursor: pointer;
+        padding: 0;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        transition: all 0.2s;
+    }
+
+    .modal-close:hover {
+        background: #334155;
+        color: #f8fafc;
+    }
+
+    .modal-body {
+        padding: 24px;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: #f8fafc;
+        margin-bottom: 8px;
+    }
+
+    .required {
+        color: #ef4444;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 12px 14px;
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 10px;
+        color: #f8fafc;
+        font-size: 14px;
+        transition: all 0.2s;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+    }
+
+    .form-hint {
+        display: block;
+        margin-top: 6px;
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        font-weight: 400;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        cursor: pointer;
+    }
+
+    .alert {
+        padding: 12px 16px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 16px;
+    }
+
+    .alert-error {
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid #ef4444;
+        color: #fca5a5;
+    }
+
+    .alert-success {
+        background: rgba(16, 185, 129, 0.1);
+        border: 1px solid #10b981;
+        color: #6ee7b7;
+    }
+
+    .alert-icon {
+        font-size: 20px;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 20px 24px;
+        border-top: 1px solid #334155;
+    }
+
+    .btn {
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+        border: none;
+    }
+
+    .btn-secondary {
+        background: #334155;
+        color: #f8fafc;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+        background: #475569;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        color: white;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
+    }
+
+    .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    /* Permission Notice */
+    .permission-notice {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 20px;
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+        border-radius: 10px;
+        color: #fca5a5;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .notice-icon {
+        font-size: 18px;
+    }
+</style>
+
+@code {
+    [Parameter]
+    public string[]? Labels { get; set; }
+
+    [Parameter]
+    public string[]? Values { get; set; }
+
+    [Parameter]
+    public string[]? Icons { get; set; }
+
+    [Parameter]
+    public string[]? IconClasses { get; set; }
+
+    [Parameter]
+    public double?[]? Trends { get; set; }
+
+    [Parameter]
+    public string[]? HighlightTypes { get; set; }
+
+    [Parameter]
+    public bool EnableEmailButton { get; set; } = false;
+
+    [Parameter]
+    public EventCallback<SendReportEmailRequest> OnSendEmail { get; set; }
+
+    [Parameter]
+    public string? ReportType { get; set; }
+
+    [Parameter]
+    public DateTime? FromDate { get; set; }
+
+    [Parameter]
+    public DateTime? ToDate { get; set; }
+
+    [Parameter]
+    public string? ExportFormat { get; set; } = "pdf";
+
+    private bool showEmailModal = false;
+    private bool IsEmailSending = false;
+    private bool emailSendSuccess = false;
+    private string emailRecipient = "";
+    private string emailCc = "";
+    private string emailSubject = "";
+    private bool attachFileToEmail = true;
+    private string emailError = "";
+
+    private string GetLabel(int index)
+    {
+        return Labels != null && index < Labels.Length ? Labels[index] : "";
+    }
+
+    private string GetValue(int index)
+    {
+        return Values != null && index < Values.Length ? Values[index] : "0";
+    }
+
+    private string GetIcon(int index)
+    {
+        if (Icons != null && index < Icons.Length)
+            return Icons[index];
+        
+        return index switch
+        {
+            0 => "📊",
+            1 => "📈",
+            2 => "💰",
+            3 => "⚡",
+            _ => "📊"
+        };
+    }
+
+    private double? GetTrend(int index)
+    {
+        return Trends != null && index < Trends.Length ? Trends[index] : null;
+    }
+
+    private string IconClass(int index)
+    {
+        if (IconClasses != null && index < IconClasses.Length)
+            return IconClasses[index];
+        
+        return index switch
+        {
+            0 => "primary",
+            1 => "success",
+            2 => "warning",
+            3 => "danger",
+            _ => "primary"
+        };
+    }
+
+    private string HighlightClass(int index)
+    {
+        if (HighlightTypes == null || index >= HighlightTypes.Length)
+            return "";
+
+        return HighlightTypes[index] switch
+        {
+            "success" => "highlight-success",
+            "warning" => "highlight-warning",
+            "danger" => "highlight-danger",
+            _ => ""
+        };
+    }
+
+    private void ShowEmailModal()
+    {
+        showEmailModal = true;
+        emailError = "";
+        emailSendSuccess = false;
+        emailRecipient = "";
+        emailCc = "";
+        emailSubject = "";
+        attachFileToEmail = true;
+    }
+
+    private void CloseEmailModal()
+    {
+        if (!IsEmailSending)
+        {
+            showEmailModal = false;
+        }
+    }
+
+    private async Task SendEmailReport()
+    {
+        emailError = "";
+        emailSendSuccess = false;
+
+        // Check permission first
+        if (!AuthState.IsAdmin)
+        {
+            emailError = "Bạn không có quyền gửi email báo cáo. Chỉ Admin mới có quyền này.";
+            return;
+        }
+
+        // Validate
+        if (string.IsNullOrWhiteSpace(emailRecipient))
+        {
+            emailError = "Vui lòng nhập email người nhận";
+            return;
+        }
+
+        // Validate email format
+        var emails = emailRecipient.Split(',').Select(e => e.Trim()).ToList();
+        foreach (var email in emails)
+        {
+            if (!IsValidEmail(email))
+            {
+                emailError = $"Email không hợp lệ: {email}";
+                return;
+            }
+        }
+
+        IsEmailSending = true;
+
+        try
+        {
+            var request = new SendReportEmailRequest
+            {
+                ReportType = ReportType ?? "Summary",
+                FromDate = FromDate,
+                ToDate = ToDate,
+                ExportFormat = ExportFormat ?? "pdf",
+                Recipients = emailRecipient,
+                Cc = emailCc,
+                Subject = string.IsNullOrWhiteSpace(emailSubject) ? null : emailSubject,
+                AttachFile = attachFileToEmail
+            };
+
+            await OnSendEmail.InvokeAsync(request);
+            
+            emailSendSuccess = true;
+            await Task.Delay(1500);
+            showEmailModal = false;
+        }
+        catch (Exception ex)
+        {
+            emailError = $"Lỗi gửi email: {ex.Message}";
+        }
+        finally
+        {
+            IsEmailSending = false;
+        }
+    }
+
+    private bool IsValidEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return false;
+
+        try
+        {
+            var addr = new System.Net.Mail.MailAddress(email);
+            return addr.Address == email;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}

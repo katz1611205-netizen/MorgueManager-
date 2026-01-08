@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="MorgueManager.Core/MorgueManager.Core.csproj" />
+  <Project Path="MorgueManager.Infrastructure/MorgueManager.Infrastructure.csproj" />
+  <Project Path="MorgueManager.MauiApp/MorgueManager.MauiApp.csproj" />
+  <Project Path="MorgueManager.WebAPI/MorgueManager.WebAPI.csproj" />
+</Solution>

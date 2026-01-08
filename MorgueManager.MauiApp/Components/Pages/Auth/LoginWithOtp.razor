@@ -1,0 +1,741 @@
+﻿@using MorgueManager.MauiApp.Services
+@using MorgueManager.MauiApp.Components.OTP
+@using MorgueManager.Core.Entities
+@inject OtpApiService OtpApiService
+@inject IAuthService AuthService
+@inject AuthStateService AuthState
+@inject ToastService Toast
+@inject NavigationService NavService
+
+<div class="login-container">
+    <div class="login-card">
+        @if (!showOtpStep)
+        {
+            <!-- STEP 1: Username & Password -->
+            <div class="login-header">
+                <div class="login-logo">🏥</div>
+                <h1 class="login-title">Morgue Manager</h1>
+                <p class="login-subtitle">Hệ thống Quản lý Nhà xác</p>
+            </div>
+
+            <EditForm Model="@loginModel" OnValidSubmit="HandleInitialLogin">
+                <DataAnnotationsValidator />
+                
+                <div class="form-group">
+                    <label class="form-label">Tên đăng nhập</label>
+                    @if (isLoading)
+                    {
+                        <input type="text" 
+                               class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Username) ? "input-error" : "")" 
+                               @bind="loginModel.Username" 
+                               @bind:event="oninput"
+                               placeholder="Nhập tên đăng nhập"
+                               readonly />
+                    }
+                    else
+                    {
+                        <input type="text" 
+                               class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Username) ? "input-error" : "")" 
+                               @bind="loginModel.Username" 
+                               @bind:event="oninput"
+                               placeholder="Nhập tên đăng nhập" />
+                    }
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Mật khẩu</label>
+                    <div class="password-wrapper">
+                        @if (isLoading)
+                        {
+                            @if (showPassword)
+                            {
+                                <input type="text" 
+                                       class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Password) ? "input-error" : "")" 
+                                       @bind="loginModel.Password"
+                                       @bind:event="oninput"
+                                       placeholder="Nhập mật khẩu"
+                                       readonly />
+                            }
+                            else
+                            {
+                                <input type="password" 
+                                       class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Password) ? "input-error" : "")" 
+                                       @bind="loginModel.Password"
+                                       @bind:event="oninput"
+                                       placeholder="Nhập mật khẩu"
+                                       readonly />
+                            }
+                            <button type="button" class="toggle-password" disabled>
+                                @(showPassword ? "🙈" : "👁️")
+                            </button>
+                        }
+                        else
+                        {
+                            @if (showPassword)
+                            {
+                                <input type="text" 
+                                       class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Password) ? "input-error" : "")" 
+                                       @bind="loginModel.Password"
+                                       @bind:event="oninput"
+                                       placeholder="Nhập mật khẩu" />
+                            }
+                            else
+                            {
+                                <input type="password" 
+                                       class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Password) ? "input-error" : "")" 
+                                       @bind="loginModel.Password"
+                                       @bind:event="oninput"
+                                       placeholder="Nhập mật khẩu" />
+                            }
+                            <button type="button" class="toggle-password" @onclick="TogglePassword">
+                                @(showPassword ? "🙈" : "👁️")
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div class="form-group checkbox-group">
+                    @if (isLoading)
+                    {
+                        <label class="checkbox-label">
+                            <input type="checkbox" @bind="rememberMe" disabled />
+                            <span class="checkmark"></span>
+                            Ghi nhớ đăng nhập
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" @bind="requireOtp" disabled />
+                            <span class="checkmark"></span>
+                            Bật xác thực 2 yếu tố (OTP)
+                        </label>
+                    }
+                    else
+                    {
+                        <label class="checkbox-label">
+                            <input type="checkbox" @bind="rememberMe" />
+                            <span class="checkmark"></span>
+                            Ghi nhớ đăng nhập
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" @bind="requireOtp" />
+                            <span class="checkmark"></span>
+                            Bật xác thực 2 yếu tố (OTP)
+                        </label>
+                    }
+                </div>
+
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="error-message">
+                        ❌ @errorMessage
+                    </div>
+                }
+
+                @if (isLoading)
+                {
+                    <button type="submit" class="btn btn-primary login-btn" disabled>
+                        <div class="loading-spinner" style="width: 20px; height: 20px; border-width: 2px;"></div>
+                        <span>Đang xử lý...</span>
+                    </button>
+                }
+                else
+                {
+                    <button type="submit" class="btn btn-primary login-btn">
+                        <span>🔐 Đăng nhập</span>
+                    </button>
+                }
+            </EditForm>
+        }
+        else
+        {
+            <!-- STEP 2: OTP Verification -->
+            <div class="otp-header">
+                @if (isLoading)
+                {
+                    <button class="back-btn" disabled>
+                        ← Quay lại
+                    </button>
+                }
+                else
+                {
+                    <button class="back-btn" @onclick="BackToLogin">
+                        ← Quay lại
+                    </button>
+                }
+                <div class="otp-icon">📧</div>
+                <h2 class="otp-title">Xác thực OTP</h2>
+                <p class="otp-description">
+                    Mã OTP đã được gửi đến email<br/>
+                    <strong>@userEmail</strong>
+                </p>
+            </div>
+
+            <div class="otp-verification-section">
+                <OtpInput 
+                    @ref="otpInputRef"
+                    OnOtpComplete="HandleOtpComplete"
+                    OnOtpChanged="HandleOtpChanged"
+                    IsDisabled="isLoading"
+                    IsError="hasOtpError"
+                    ErrorMessage="@otpErrorMessage"
+                    ShowTimer="true"
+                    ExpiryMinutes="5" />
+
+                <div class="otp-actions">
+                    @if (canResendOtp && !isLoading)
+                    {
+                        <button class="btn-link" @onclick="ResendOtp">
+                            🔄 Gửi lại mã OTP
+                        </button>
+                    }
+                    else if (canResendOtp && isLoading)
+                    {
+                        <button class="btn-link" disabled>
+                            🔄 Gửi lại mã OTP
+                        </button>
+                    }
+                    else
+                    {
+                        <span class="resend-timer">
+                            Gửi lại sau @resendCountdown giây
+                        </span>
+                    }
+                </div>
+
+                @if (canSubmitOtp && !isLoading)
+                {
+                    <button class="btn btn-primary verify-btn" @onclick="VerifyOtp">
+                        <span>✓ Xác nhận</span>
+                    </button>
+                }
+                else
+                {
+                    <button class="btn btn-primary verify-btn" disabled>
+                        @if (isLoading)
+                        {
+                            <div class="loading-spinner" style="width: 20px; height: 20px; border-width: 2px;"></div>
+                            <span>Đang xác thực...</span>
+                        }
+                        else
+                        {
+                            <span>✓ Xác nhận</span>
+                        }
+                    </button>
+                }
+            </div>
+        }
+
+        <div class="login-footer">
+            <p>© 2025 Morgue Manager v1.0</p>
+        </div>
+    </div>
+</div>
+
+@code {
+    private MorgueManager.Core.DTOs.LoginRequest loginModel = new();
+    private string? errorMessage;
+    private bool isLoading = false;
+    private bool showPassword = false;
+    private bool rememberMe = false;
+    private bool requireOtp = false;
+    private bool hasError = false;
+
+    // OTP step variables
+    private bool showOtpStep = false;
+    private string userEmail = string.Empty;
+    private string currentOtp = string.Empty;
+    private bool hasOtpError = false;
+    private string otpErrorMessage = string.Empty;
+    private bool canSubmitOtp = false;
+    private bool canResendOtp = true;
+    private int resendCountdown = 0;
+    private System.Timers.Timer? resendTimer;
+    private OtpInput? otpInputRef;
+
+    // Temporary user data after initial login
+    private AppUser? pendingUser;
+
+    private void TogglePassword()
+    {
+        showPassword = !showPassword;
+    }
+
+    private async Task HandleInitialLogin()
+    {
+        errorMessage = null;
+        hasError = false;
+
+        if (string.IsNullOrWhiteSpace(loginModel.Username) || string.IsNullOrWhiteSpace(loginModel.Password))
+        {
+            errorMessage = "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu";
+            hasError = true;
+            return;
+        }
+
+        isLoading = true;
+
+        try
+        {
+            var result = await AuthService.LoginAsync(loginModel);
+
+            if (result.Success && result.Data != null)
+            {
+                pendingUser = result.Data;
+
+                if (requireOtp && !string.IsNullOrEmpty(result.Data.Email))
+                {
+                    // Send OTP
+                    var otpResult = await OtpApiService.SendOtpAsync(result.Data.Email, "Login");
+                    
+                    if (otpResult.Success)
+                    {
+                        userEmail = result.Data.Email;
+                        showOtpStep = true;
+                        Toast.ShowSuccess("Mã OTP đã được gửi đến email của bạn!");
+                    }
+                    else
+                    {
+                        errorMessage = $"Không thể gửi OTP: {otpResult.Message}";
+                        hasError = true;
+                    }
+                }
+                else
+                {
+                    // Login without OTP
+                    await CompleteLogin();
+                }
+            }
+            else
+            {
+                errorMessage = result.Message ?? "Đăng nhập thất bại";
+                hasError = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Lỗi kết nối: {ex.Message}";
+            hasError = true;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void BackToLogin()
+    {
+        showOtpStep = false;
+        currentOtp = string.Empty;
+        hasOtpError = false;
+        otpErrorMessage = string.Empty;
+        canSubmitOtp = false;
+        pendingUser = null;
+        otpInputRef?.Clear();
+    }
+
+    private void HandleOtpChanged()
+    {
+        hasOtpError = false;
+        otpErrorMessage = string.Empty;
+        canSubmitOtp = false;
+    }
+
+    private async Task HandleOtpComplete(string otp)
+    {
+        currentOtp = otp;
+        canSubmitOtp = true;
+        await VerifyOtp();
+    }
+
+    private async Task VerifyOtp()
+    {
+        if (!canSubmitOtp || isLoading || string.IsNullOrEmpty(currentOtp))
+        {
+            return;
+        }
+
+        isLoading = true;
+        hasOtpError = false;
+        otpErrorMessage = string.Empty;
+
+        try
+        {
+            var result = await OtpApiService.ValidateOtpAsync(userEmail, currentOtp, "Login");
+
+            if (result.Success)
+            {
+                await CompleteLogin();
+            }
+            else
+            {
+                hasOtpError = true;
+                otpErrorMessage = result.Message;
+                
+                if (result.AttemptsRemaining.HasValue && result.AttemptsRemaining.Value > 0)
+                {
+                    Toast.ShowWarning(result.Message);
+                }
+                else
+                {
+                    Toast.ShowError(result.Message);
+                }
+
+                otpInputRef?.Clear();
+                currentOtp = string.Empty;
+                canSubmitOtp = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            hasOtpError = true;
+            otpErrorMessage = "Có lỗi xảy ra khi xác thực OTP";
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ResendOtp()
+    {
+        if (!canResendOtp || isLoading)
+        {
+            return;
+        }
+
+        isLoading = true;
+
+        try
+        {
+            var result = await OtpApiService.ResendOtpAsync(userEmail, "Login");
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Đã gửi lại mã OTP!");
+                otpInputRef?.Clear();
+                otpInputRef?.ResetTimer();
+                currentOtp = string.Empty;
+                canSubmitOtp = false;
+                hasOtpError = false;
+                otpErrorMessage = string.Empty;
+                StartResendCooldown(60);
+            }
+            else
+            {
+                if (result.RetryAfterSeconds.HasValue)
+                {
+                    StartResendCooldown(result.RetryAfterSeconds.Value);
+                }
+                Toast.ShowError(result.Message);
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi gửi lại OTP: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void StartResendCooldown(int seconds)
+    {
+        canResendOtp = false;
+        resendCountdown = seconds;
+
+        resendTimer?.Stop();
+        resendTimer = new System.Timers.Timer(1000);
+        resendTimer.Elapsed += async (sender, e) =>
+        {
+            resendCountdown--;
+            if (resendCountdown <= 0)
+            {
+                canResendOtp = true;
+                resendTimer?.Stop();
+            }
+            await InvokeAsync(StateHasChanged);
+        };
+        resendTimer.Start();
+    }
+
+    private async Task CompleteLogin()
+    {
+        if (pendingUser != null)
+        {
+            await AuthState.LoginAsync(pendingUser, rememberMe);
+            Toast.ShowSuccess($"Chào mừng {pendingUser.FullName}!");
+            NavService.NavigateToDashboard();
+        }
+    }
+
+    public void Dispose()
+    {
+        resendTimer?.Stop();
+        resendTimer?.Dispose();
+    }
+}
+
+<style>
+    .login-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+        padding: 20px;
+        box-sizing: border-box;
+    }
+
+    .login-card {
+        width: 100%;
+        max-width: 480px;
+        background: #1e293b;
+        border-radius: 20px;
+        border: 1px solid #334155;
+        padding: 48px 40px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+        transition: all 0.3s ease;
+    }
+
+    .login-header, .otp-header {
+        text-align: center;
+        margin-bottom: 36px;
+    }
+
+    .login-logo, .otp-icon {
+        width: 90px;
+        height: 90px;
+        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+        border-radius: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 45px;
+        margin: 0 auto 20px;
+        box-shadow: 0 10px 30px rgba(79, 70, 229, 0.3);
+    }
+
+    .login-title, .otp-title {
+        font-size: 28px;
+        font-weight: 700;
+        color: #f8fafc;
+        margin-bottom: 8px;
+    }
+
+    .login-subtitle {
+        color: #64748b;
+        font-size: 15px;
+        margin: 0;
+    }
+
+    .otp-description {
+        color: #94a3b8;
+        font-size: 15px;
+        margin: 0;
+        line-height: 1.6;
+    }
+
+    .back-btn {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 14px;
+        cursor: pointer;
+        padding: 8px 12px;
+        margin-bottom: 20px;
+        border-radius: 6px;
+        transition: all 0.2s;
+    }
+
+    .back-btn:hover:not(:disabled) {
+        background: #334155;
+        color: #f8fafc;
+    }
+
+    .back-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: #94a3b8;
+        margin-bottom: 8px;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 14px 16px;
+        background: #334155;
+        border: 2px solid #475569;
+        border-radius: 12px;
+        color: #f8fafc;
+        font-size: 15px;
+        transition: all 0.2s ease;
+        box-sizing: border-box;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2);
+    }
+
+    .form-control:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    .form-control::placeholder {
+        color: #64748b;
+    }
+
+    .form-control.input-error {
+        border-color: #ef4444;
+    }
+
+    .password-wrapper {
+        position: relative;
+    }
+
+    .password-wrapper .form-control {
+        padding-right: 50px;
+    }
+
+    .toggle-password {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: none;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        padding: 4px;
+        opacity: 0.7;
+        transition: opacity 0.2s;
+    }
+
+    .toggle-password:hover:not(:disabled) {
+        opacity: 1;
+    }
+
+    .toggle-password:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
+    }
+
+    .checkbox-group {
+        margin-bottom: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        color: #94a3b8;
+        font-size: 14px;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        accent-color: #4f46e5;
+        cursor: pointer;
+    }
+
+    .checkbox-label input[type="checkbox"]:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .login-btn, .verify-btn {
+        width: 100%;
+        padding: 16px;
+        font-size: 16px;
+        font-weight: 600;
+        margin-top: 8px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+    }
+
+    .login-btn:disabled, .verify-btn:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+
+    .error-message {
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid #ef4444;
+        border-radius: 10px;
+        padding: 14px;
+        color: #ef4444;
+        margin-bottom: 16px;
+        font-size: 14px;
+    }
+
+    .otp-verification-section {
+        margin-top: 24px;
+    }
+
+    .otp-actions {
+        display: flex;
+        justify-content: center;
+        margin: 20px 0;
+    }
+
+    .btn-link {
+        background: none;
+        border: none;
+        color: #4f46e5;
+        cursor: pointer;
+        font-size: 14px;
+        text-decoration: underline;
+        padding: 8px;
+    }
+
+    .btn-link:hover:not(:disabled) {
+        color: #6366f1;
+    }
+
+    .btn-link:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .resend-timer {
+        color: #64748b;
+        font-size: 14px;
+    }
+
+    .login-footer {
+        text-align: center;
+        margin-top: 28px;
+        color: #475569;
+        font-size: 13px;
+    }
+
+    .login-footer p {
+        margin: 0;
+    }
+</style>

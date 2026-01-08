@@ -1,0 +1,306 @@
+﻿@namespace MorgueManager.MauiApp.Components.Pages.Storage
+
+<div class="modal-overlay" @onclick="OnClose">
+    <div class="modal-content alerts-modal" @onclick:stopPropagation>
+        <div class="modal-header">
+            <h3>⚠️ Cảnh báo Quá hạn</h3>
+            <button class="close-btn" @onclick="OnClose">✕</button>
+        </div>
+
+        <div class="modal-body">
+            @if (Alerts.Count == 0)
+            {
+                <div class="no-alerts">
+                    <div class="no-alerts-icon">✅</div>
+                    <div class="no-alerts-text">Không có cảnh báo nào!</div>
+                    <p class="no-alerts-desc">Tất cả các ngăn đang trong thời hạn lưu trữ cho phép.</p>
+                </div>
+            }
+            else
+            {
+                <div class="alerts-summary">
+                    <div class="summary-item critical">
+                        <span class="summary-value">@Alerts.Count(a => a.AlertLevel == "Critical")</span>
+                        <span class="summary-label">Nghiêm trọng</span>
+                    </div>
+                    <div class="summary-item warning">
+                        <span class="summary-value">@Alerts.Count(a => a.AlertLevel == "Warning")</span>
+                        <span class="summary-label">Cảnh báo</span>
+                    </div>
+                </div>
+
+                <div class="alerts-list">
+                    @foreach (var alert in Alerts.OrderByDescending(a => a.DaysOverdue))
+                    {
+                        <div class="alert-item @(alert.AlertLevel.ToLower())" @onclick="() => OnViewSlot.InvokeAsync(alert.StorageId)">
+                            <div class="alert-icon">
+                                @(alert.AlertLevel == "Critical" ? "🔴" : "🟡")
+                            </div>
+                            <div class="alert-content">
+                                <div class="alert-header">
+                                    <span class="alert-location">@alert.LocationCode</span>
+                                    <span class="alert-level @(alert.AlertLevel.ToLower())">
+                                        @alert.AlertLevelDisplay
+                                    </span>
+                                </div>
+                                <div class="alert-name">@alert.CorpseName</div>
+                                <div class="alert-details">
+                                    <span>📅 Lưu trữ: @alert.DaysInStorage ngày</span>
+                                    @if (alert.DaysOverdue > 0)
+                                    {
+                                        <span class="overdue-text">• Quá hạn @alert.DaysOverdue ngày</span>
+                                    }
+                                </div>
+                                <div class="alert-message">@alert.Message</div>
+                            </div>
+                            <div class="alert-action">
+                                <span class="view-icon">👁️</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn btn-primary" @onclick="OnClose">
+                Đóng
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+    }
+
+    .alerts-modal {
+        background: #1e293b;
+        border-radius: 16px;
+        border: 1px solid #334155;
+        max-width: 600px;
+        width: 100%;
+        max-height: 80vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 18px;
+        color: #f8fafc;
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 20px;
+        cursor: pointer;
+    }
+
+    .modal-body {
+        padding: 24px;
+        overflow-y: auto;
+        flex: 1;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid #334155;
+    }
+
+    /* No Alerts */
+    .no-alerts {
+        text-align: center;
+        padding: 40px 20px;
+    }
+
+    .no-alerts-icon {
+        font-size: 48px;
+        margin-bottom: 16px;
+    }
+
+    .no-alerts-text {
+        font-size: 18px;
+        font-weight: 600;
+        color: #10b981;
+        margin-bottom: 8px;
+    }
+
+    .no-alerts-desc {
+        font-size: 14px;
+        color: #64748b;
+        margin: 0;
+    }
+
+    /* Alerts Summary */
+    .alerts-summary {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+
+    .summary-item {
+        flex: 1;
+        padding: 16px;
+        border-radius: 12px;
+        text-align: center;
+    }
+
+    .summary-item.critical {
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .summary-item.warning {
+        background: rgba(245, 158, 11, 0.15);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .summary-value {
+        display: block;
+        font-size: 28px;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+
+    .summary-label {
+        font-size: 13px;
+        color: #94a3b8;
+    }
+
+    /* Alerts List */
+    .alerts-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .alert-item {
+        display: flex;
+        gap: 14px;
+        padding: 16px;
+        background: #334155;
+        border-radius: 12px;
+        border-left: 4px solid transparent;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .alert-item:hover {
+        transform: translateX(4px);
+        background: #3b4555;
+    }
+
+    .alert-item.critical {
+        border-left-color: #ef4444;
+    }
+
+    .alert-item.warning {
+        border-left-color: #f59e0b;
+    }
+
+    .alert-icon {
+        font-size: 20px;
+    }
+
+    .alert-content {
+        flex: 1;
+    }
+
+    .alert-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+    }
+
+    .alert-location {
+        font-weight: 700;
+        font-size: 15px;
+        color: #f8fafc;
+    }
+
+    .alert-level {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 12px;
+    }
+
+    .alert-level.critical {
+        background: rgba(239, 68, 68, 0.2);
+        color: #ef4444;
+    }
+
+    .alert-level.warning {
+        background: rgba(245, 158, 11, 0.2);
+        color: #f59e0b;
+    }
+
+    .alert-name {
+        font-size: 14px;
+        color: #f8fafc;
+        margin-bottom: 6px;
+    }
+
+    .alert-details {
+        font-size: 12px;
+        color: #64748b;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .overdue-text {
+        color: #ef4444;
+        font-weight: 500;
+    }
+
+    .alert-message {
+        font-size: 12px;
+        color: #94a3b8;
+        margin-top: 6px;
+        font-style: italic;
+    }
+
+    .alert-action {
+        display: flex;
+        align-items: center;
+    }
+
+    .view-icon {
+        font-size: 18px;
+        opacity: 0.6;
+    }
+
+    .alert-item:hover .view-icon {
+        opacity: 1;
+    }
+</style>
+
+@code {
+    [Parameter] public List<StorageAlertDto> Alerts { get; set; } = new();
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<int> OnViewSlot { get; set; }
+}

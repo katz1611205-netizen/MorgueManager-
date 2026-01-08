@@ -1,0 +1,429 @@
+﻿@using MorgueManager.MauiApp.Components.OTP
+@using MorgueManager.Core.Entities
+@inject IAuthService AuthService
+@inject AuthStateService AuthState
+@inject ToastService Toast
+@inject NavigationService NavService
+@inject OtpApiService OtpApiService
+
+<div class="login-container">
+    <div class="login-card">
+        <div class="login-header">
+            <div class="login-logo">🏥</div>
+            <h1 class="login-title">Morgue Manager</h1>
+            <p class="login-subtitle">Hệ thống Quản lý Nhà xác</p>
+        </div>
+
+        <EditForm Model="@loginModel" OnValidSubmit="HandleLogin">
+            <DataAnnotationsValidator />
+            
+            <div class="form-group">
+                <label class="form-label">Tên đăng nhập</label>
+                <input type="text" 
+                       class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Username) ? "input-error" : "")" 
+                       @bind="loginModel.Username" 
+                       @bind:event="oninput"
+                       placeholder="Nhập tên đăng nhập" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Mật khẩu</label>
+                <div class="password-wrapper">
+                    @if (showPassword)
+                    {
+                        <input type="text" 
+                               class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Password) ? "input-error" : "")" 
+                               @bind="loginModel.Password"
+                               @bind:event="oninput"
+                               placeholder="Nhập mật khẩu" />
+                    }
+                    else
+                    {
+                        <input type="password" 
+                               class="form-control @(hasError && string.IsNullOrEmpty(loginModel.Password) ? "input-error" : "")" 
+                               @bind="loginModel.Password"
+                               @bind:event="oninput"
+                               placeholder="Nhập mật khẩu" />
+                    }
+                    <button type="button" class="toggle-password" @onclick="TogglePassword">
+                        @(showPassword ? "🙈" : "👁️")
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-group checkbox-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" @bind="rememberMe" />
+                    <span class="checkmark"></span>
+                    Ghi nhớ đăng nhập
+                </label>
+            </div>
+
+            <!-- Security Notice - MFA REQUIRED -->
+            <div class="security-notice">
+                <div class="security-icon">🔐</div>
+                <div class="security-text">
+                    <strong>Xác thực đa yếu tố BẮT BUỘC</strong>
+                    <p>Mã OTP sẽ được gửi đến email của bạn sau khi đăng nhập</p>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="error-message">
+                    ❌ @errorMessage
+                </div>
+            }
+
+            <button type="submit" class="btn btn-primary login-btn" disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <div class="loading-spinner" style="width: 20px; height: 20px; border-width: 2px;"></div>
+                    <span>Đang đăng nhập...</span>
+                }
+                else
+                {
+                    <span>🔐 Đăng nhập với OTP</span>
+                }
+            </button>
+        </EditForm>
+
+        <div class="login-footer">
+            <p>© 2025 Morgue Manager v1.0</p>
+        </div>
+    </div>
+</div>
+
+<!-- OTP Verification Modal - ALWAYS REQUIRED -->
+@if (showOtpModal)
+{
+    <OtpVerificationModal 
+        IsVisible="true"
+        Email="@userEmail"
+        Purpose="Login"
+        OnVerified="HandleOtpVerified"
+        OnClosed="HandleOtpClosed" />
+}
+
+<style>
+    .login-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+        padding: 20px;
+        box-sizing: border-box;
+    }
+
+    .login-card {
+        width: 100%;
+        max-width: 420px;
+        background: #1e293b;
+        border-radius: 20px;
+        border: 1px solid #334155;
+        padding: 48px 40px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+    }
+
+    .login-header {
+        text-align: center;
+        margin-bottom: 36px;
+    }
+
+    .login-logo {
+        width: 90px;
+        height: 90px;
+        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+        border-radius: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 45px;
+        margin: 0 auto 20px;
+        box-shadow: 0 10px 30px rgba(79, 70, 229, 0.3);
+    }
+
+    .login-title {
+        font-size: 28px;
+        font-weight: 700;
+        color: #f8fafc;
+        margin-bottom: 8px;
+    }
+
+    .login-subtitle {
+        color: #64748b;
+        font-size: 15px;
+        margin: 0;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: #94a3b8;
+        margin-bottom: 8px;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 14px 16px;
+        background: #334155;
+        border: 2px solid #475569;
+        border-radius: 12px;
+        color: #f8fafc;
+        font-size: 15px;
+        transition: all 0.2s ease;
+        box-sizing: border-box;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2);
+    }
+
+    .form-control::placeholder {
+        color: #64748b;
+    }
+
+    .form-control.input-error {
+        border-color: #ef4444;
+    }
+
+    .password-wrapper {
+        position: relative;
+    }
+
+    .password-wrapper .form-control {
+        padding-right: 50px;
+    }
+
+    .toggle-password {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: none;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        padding: 4px;
+        opacity: 0.7;
+        transition: opacity 0.2s;
+    }
+
+    .toggle-password:hover {
+        opacity: 1;
+    }
+
+    .checkbox-group {
+        margin-bottom: 20px;
+    }
+
+    .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        color: #94a3b8;
+        font-size: 14px;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        accent-color: #4f46e5;
+        cursor: pointer;
+    }
+
+    /* Security Notice - NEW */
+    .security-notice {
+        background: linear-gradient(135deg, rgba(79, 70, 229, 0.1) 0%, rgba(99, 102, 241, 0.1) 100%);
+        border: 2px solid #4f46e5;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .security-icon {
+        font-size: 24px;
+        flex-shrink: 0;
+    }
+
+    .security-text {
+        flex: 1;
+    }
+
+    .security-text strong {
+        color: #6366f1;
+        display: block;
+        margin-bottom: 4px;
+        font-size: 14px;
+    }
+
+    .security-text p {
+        color: #94a3b8;
+        font-size: 13px;
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    .login-btn {
+        width: 100%;
+        padding: 16px;
+        font-size: 16px;
+        font-weight: 600;
+        margin-top: 8px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+    }
+
+    .login-btn:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+
+    .error-message {
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid #ef4444;
+        border-radius: 10px;
+        padding: 14px;
+        color: #ef4444;
+        margin-bottom: 16px;
+        font-size: 14px;
+    }
+
+    .login-footer {
+        text-align: center;
+        margin-top: 28px;
+        color: #475569;
+        font-size: 13px;
+    }
+
+    .login-footer p {
+        margin: 0;
+    }
+</style>
+
+@code {
+    private MorgueManager.Core.DTOs.LoginRequest loginModel = new();
+    private string? errorMessage;
+    private bool isLoading = false;
+    private bool showPassword = false;
+    private bool rememberMe = false;
+    private bool hasError = false;
+
+    // OTP variables - ALWAYS REQUIRED
+    private bool showOtpModal = false;
+    private string userEmail = string.Empty;
+    private AppUser? pendingUser = null;
+
+    private void TogglePassword()
+    {
+        showPassword = !showPassword;
+    }
+
+    private async Task HandleLogin()
+    {
+        errorMessage = null;
+        hasError = false;
+
+        if (string.IsNullOrWhiteSpace(loginModel.Username) || string.IsNullOrWhiteSpace(loginModel.Password))
+        {
+            errorMessage = "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu";
+            hasError = true;
+            return;
+        }
+
+        isLoading = true;
+
+        try
+        {
+            var result = await AuthService.LoginAsync(loginModel);
+
+            if (result.Success && result.Data != null)
+            {
+                pendingUser = result.Data;
+
+                // Check if user has email for OTP
+                if (string.IsNullOrEmpty(result.Data.Email))
+                {
+                    errorMessage = "Tài khoản của bạn chưa có email. Vui lòng liên hệ quản trị viên để cập nhật email trước khi đăng nhập.";
+                    hasError = true;
+                    isLoading = false;
+                    return;
+                }
+
+                // ALWAYS send OTP - NO OPTION TO SKIP
+                var otpResult = await OtpApiService.SendOtpAsync(result.Data.Email, "Login");
+                
+                if (otpResult.Success)
+                {
+                    userEmail = result.Data.Email;
+                    showOtpModal = true;
+                    Toast.ShowSuccess("Mã OTP đã được gửi đến email của bạn!");
+                }
+                else
+                {
+                    errorMessage = $"Không thể gửi OTP: {otpResult.Message}. Vui lòng thử lại.";
+                    hasError = true;
+                    isLoading = false;
+                }
+            }
+            else
+            {
+                errorMessage = result.Message ?? "Đăng nhập thất bại";
+                hasError = true;
+                isLoading = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Lỗi kết nối: {ex.Message}";
+            hasError = true;
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleOtpVerified(bool verified)
+    {
+        if (verified && pendingUser != null)
+        {
+            showOtpModal = false;
+            await CompleteLogin(pendingUser);
+        }
+    }
+
+    private void HandleOtpClosed()
+    {
+        showOtpModal = false;
+        pendingUser = null;
+        isLoading = false;
+        errorMessage = "Đăng nhập bị hủy. Vui lòng thử lại.";
+        hasError = true;
+    }
+
+    private async Task CompleteLogin(AppUser user)
+    {
+        await AuthState.LoginAsync(user, rememberMe);
+        Toast.ShowSuccess($"Chào mừng {user.FullName}!");
+        NavService.NavigateToDashboard();
+    }
+}

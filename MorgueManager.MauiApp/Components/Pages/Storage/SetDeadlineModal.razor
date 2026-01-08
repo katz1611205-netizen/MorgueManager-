@@ -1,0 +1,319 @@
+﻿@namespace MorgueManager.MauiApp.Components.Pages.Storage
+@inject IStorageService StorageService
+@inject ToastService Toast
+
+<div class="modal-overlay" @onclick="OnClose">
+    <div class="modal-content deadline-modal" @onclick:stopPropagation>
+        <div class="modal-header">
+            <h3>⏰ Đặt thời hạn lưu trữ</h3>
+            <button class="close-btn" @onclick="OnClose">✕</button>
+        </div>
+
+        <div class="modal-body">
+            <div class="current-deadline">
+                <span class="label">Thời hạn hiện tại:</span>
+                <span class="value">@CurrentDeadline ngày</span>
+            </div>
+
+            <div class="form-group">
+                <label>Số ngày lưu trữ tối đa</label>
+                <div class="input-group">
+                    <button class="input-btn" @onclick="DecreaseDeadline">−</button>
+                    <input type="number" 
+                           class="form-control" 
+                           @bind="newDeadline" 
+                           min="1" 
+                           max="365" />
+                    <button class="input-btn" @onclick="IncreaseDeadline">+</button>
+                </div>
+                <span class="form-hint">Hệ thống sẽ cảnh báo khi gần đến hạn</span>
+            </div>
+
+            <div class="presets">
+                <span class="presets-label">Chọn nhanh:</span>
+                <div class="preset-buttons">
+                    <button class="preset-btn @(newDeadline == 7 ? "active" : "")" @onclick="() => SetPreset(7)">7 ngày</button>
+                    <button class="preset-btn @(newDeadline == 14 ? "active" : "")" @onclick="() => SetPreset(14)">14 ngày</button>
+                    <button class="preset-btn @(newDeadline == 30 ? "active" : "")" @onclick="() => SetPreset(30)">30 ngày</button>
+                    <button class="preset-btn @(newDeadline == 60 ? "active" : "")" @onclick="() => SetPreset(60)">60 ngày</button>
+                    <button class="preset-btn @(newDeadline == 90 ? "active" : "")" @onclick="() => SetPreset(90)">90 ngày</button>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="error-message">
+                    ❌ @errorMessage
+                </div>
+            }
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn btn-secondary" @onclick="OnClose">
+                Hủy
+            </button>
+            <button class="btn btn-primary" @onclick="HandleSave" disabled="@isSaving">
+                @if (isSaving)
+                {
+                    <span>Đang lưu...</span>
+                }
+                else
+                {
+                    <span>💾 Lưu thay đổi</span>
+                }
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+    }
+
+    .deadline-modal {
+        background: #1e293b;
+        border-radius: 16px;
+        border: 1px solid #334155;
+        max-width: 400px;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 18px;
+        color: #f8fafc;
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 20px;
+        cursor: pointer;
+    }
+
+    .modal-body {
+        padding: 24px;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid #334155;
+    }
+
+    /* Current Deadline */
+    .current-deadline {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px 16px;
+        background: #334155;
+        border-radius: 10px;
+        margin-bottom: 20px;
+    }
+
+    .current-deadline .label {
+        font-size: 13px;
+        color: #94a3b8;
+    }
+
+    .current-deadline .value {
+        font-size: 14px;
+        font-weight: 600;
+        color: #f8fafc;
+    }
+
+    /* Form Group */
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 13px;
+        color: #94a3b8;
+        margin-bottom: 10px;
+    }
+
+    .input-group {
+        display: flex;
+        gap: 8px;
+    }
+
+    .input-btn {
+        width: 48px;
+        height: 48px;
+        background: #334155;
+        border: 1px solid #475569;
+        border-radius: 10px;
+        color: #f8fafc;
+        font-size: 20px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .input-btn:hover {
+        background: #4f46e5;
+        border-color: #4f46e5;
+    }
+
+    .form-control {
+        flex: 1;
+        padding: 12px 16px;
+        background: #334155;
+        border: 1px solid #475569;
+        border-radius: 10px;
+        color: #f8fafc;
+        font-size: 18px;
+        font-weight: 600;
+        text-align: center;
+    }
+
+    .form-control:focus {
+        outline: none;
+        border-color: #4f46e5;
+    }
+
+    .form-hint {
+        display: block;
+        font-size: 12px;
+        color: #64748b;
+        margin-top: 8px;
+    }
+
+    /* Presets */
+    .presets {
+        margin-bottom: 16px;
+    }
+
+    .presets-label {
+        display: block;
+        font-size: 12px;
+        color: #64748b;
+        margin-bottom: 10px;
+    }
+
+    .preset-buttons {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .preset-btn {
+        padding: 8px 14px;
+        background: #334155;
+        border: 1px solid #475569;
+        border-radius: 8px;
+        color: #94a3b8;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .preset-btn:hover {
+        border-color: #4f46e5;
+        color: #f8fafc;
+    }
+
+    .preset-btn.active {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: white;
+    }
+
+    /* Error */
+    .error-message {
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid #ef4444;
+        border-radius: 8px;
+        padding: 12px;
+        color: #ef4444;
+        font-size: 13px;
+    }
+</style>
+
+@code {
+    [Parameter] public int StorageId { get; set; }
+    [Parameter] public int CurrentDeadline { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private int newDeadline;
+    private bool isSaving = false;
+    private string? errorMessage;
+
+    protected override void OnInitialized()
+    {
+        newDeadline = CurrentDeadline > 0 ? CurrentDeadline : 30;
+    }
+
+    private void IncreaseDeadline()
+    {
+        if (newDeadline < 365)
+            newDeadline += 1;
+    }
+
+    private void DecreaseDeadline()
+    {
+        if (newDeadline > 1)
+            newDeadline -= 1;
+    }
+
+    private void SetPreset(int days)
+    {
+        newDeadline = days;
+    }
+
+    private async Task HandleSave()
+    {
+        if (newDeadline < 1 || newDeadline > 365)
+        {
+            errorMessage = "Số ngày phải từ 1 đến 365";
+            return;
+        }
+
+        errorMessage = null;
+        isSaving = true;
+
+        try
+        {
+            var result = await StorageService.SetDeadlineAsync(StorageId, newDeadline);
+            if (result.Success)
+            {
+                await OnSaved.InvokeAsync();
+            }
+            else
+            {
+                errorMessage = result.Message ?? "Lỗi cập nhật thời hạn";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Lỗi: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

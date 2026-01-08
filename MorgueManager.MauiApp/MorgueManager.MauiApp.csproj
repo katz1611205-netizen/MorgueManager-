@@ -1,0 +1,115 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <!-- ƯU TIÊN WINDOWS - Đặt Windows lên đầu -->
+    <TargetFrameworks>net10.0-windows10.0.19041.0</TargetFrameworks>
+    <!-- Android thêm sau khi Windows hoàn thiện -->
+    <TargetFrameworks>$(TargetFrameworks);net10.0-android</TargetFrameworks>
+
+    <!-- BỎ MacCatalyst vì không cần -->
+
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MorgueManager.MauiApp</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCssItems>false</EnableDefaultCssItems>
+    <Nullable>enable</Nullable>
+
+    <!-- Display name -->
+    <ApplicationTitle>Morgue Manager</ApplicationTitle>
+
+    <!-- App Identifier -->
+    <ApplicationId>com.morgue.manager</ApplicationId>
+
+    <!-- Versions -->
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <!-- Windows Unpackaged để dễ debug -->
+    <WindowsPackageType>None</WindowsPackageType>
+
+    <!-- Platform versions -->
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
+    
+    <!-- ✅ FIX XA0119 & XA1034: Use RunAOTCompilation for Release, disable fast deployment -->
+    <AndroidUseDesignerAssembly>true</AndroidUseDesignerAssembly>
+    <AndroidEnableDesigner>true</AndroidEnableDesigner>
+    <AndroidLinkMode Condition="'$(Configuration)' == 'Debug'">SdkOnly</AndroidLinkMode>
+    <AndroidLinkMode Condition="'$(Configuration)' == 'Release'">Full</AndroidLinkMode>
+    <AndroidEnableSGenConcurrent>true</AndroidEnableSGenConcurrent>
+    <AndroidDexTool>d8</AndroidDexTool>
+    <AndroidCreatePackagePerAbi>false</AndroidCreatePackagePerAbi>
+    
+    <!-- ✅ FIX IL2037: Preserve EF Core reflection usage -->
+    <TrimMode Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">partial</TrimMode>
+    <PublishTrimmed Condition="'$(Configuration)' == 'Release' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">true</PublishTrimmed>
+    
+    <!-- ✅ FIX PRI263 & XA1024: Suppress warnings -->
+    <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
+    <NoWarn>$(NoWarn);PRI263;0xdef01051;XA1024;XA0119;IL2037;IL2026;IL2087</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- App Icon -->
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#0f172a" />
+
+    <!-- Splash Screen -->
+    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#0f172a" BaseSize="128,128" />
+
+    <!-- Images -->
+    <MauiImage Include="Resources\Images\*" />
+
+    <!-- Custom Fonts -->
+    <MauiFont Include="Resources\Fonts\*" />
+
+    <!-- Raw Assets -->
+    <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Blazor-ApexCharts" Version="6.0.2" />
+    <PackageReference Include="EPPlus" Version="8.4.0" />
+    <PackageReference Include="EPPlus.Interfaces" Version="8.4.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.22">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <!-- ✅ Exclude content files for Android to prevent XA1024 -->
+      <ExcludeAssets Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">contentFiles</ExcludeAssets>
+    </PackageReference>
+    
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+
+    <!-- EF Core cho MAUI - Downgraded to 8.0.22 to match Infrastructure -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.22">
+      <!-- ✅ Exclude content files for Android -->
+      <ExcludeAssets Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">contentFiles</ExcludeAssets>
+    </PackageReference>
+    
+    <!-- Excel export -->
+    <PackageReference Include="ClosedXML" Version="0.104.2">
+      <!-- ✅ Exclude content files for Android -->
+      <ExcludeAssets Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">contentFiles</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="QuestPDF" Version="2025.12.1" />
+  </ItemGroup>
+
+  <!-- Reference Core & Infrastructure (.NET 8) -->
+  <ItemGroup>
+    <ProjectReference Include="..\MorgueManager.Core\MorgueManager.Core.csproj" />
+    <ProjectReference Include="..\MorgueManager.Infrastructure\MorgueManager.Infrastructure.csproj" />
+  </ItemGroup>
+  
+  <!-- ✅ Preserve EF Core for trimming (fixes IL2037) -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore" RootMode="library" />
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore.Relational" RootMode="library" />
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore.SqlServer" RootMode="library" />
+  </ItemGroup>
+
+</Project>

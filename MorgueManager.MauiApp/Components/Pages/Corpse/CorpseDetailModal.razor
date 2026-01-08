@@ -1,0 +1,577 @@
+﻿@namespace MorgueManager.MauiApp.Components.Pages.Corpse
+@inject ICorpseService CorpseService
+@inject ToastService Toast
+
+<div class="modal-overlay" @onclick="OnClose">
+    <div class="modal-content detail-modal" @onclick:stopPropagation>
+        <div class="modal-header">
+            <h3>📋 Chi tiết Thi thể</h3>
+            <button class="close-btn" @onclick="OnClose">✕</button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="modal-body loading">
+                <div class="loading-spinner"></div>
+                <p>Đang tải...</p>
+            </div>
+        }
+        else if (detail == null)
+        {
+            <div class="modal-body error">
+                <p>Không tìm thấy thông tin</p>
+            </div>
+        }
+        else
+        {
+            <div class="modal-body">
+                <!-- Header Info -->
+                <div class="detail-header">
+                    <div class="detail-avatar-section">
+                        @if (!string.IsNullOrEmpty(detail.ImagePath))
+                        {
+                            <div class="detail-avatar-image" @onclick="ShowFullImage">
+                                <img src="@detail.ImagePath" alt="@detail.FullName" />
+                                <div class="image-overlay">
+                                    <span>🔍 Xem</span>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="detail-avatar">
+                                @(detail.FullName.Length > 0 ? detail.FullName[0].ToString().ToUpper() : "?")
+                            </div>
+                        }
+                    </div>
+                    <div class="detail-title">
+                        <h2>@detail.FullName</h2>
+                        <span class="status-badge @GetStatusClass(detail.Status)">
+                            @GetStatusIcon(detail.Status) @detail.Status
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Info Sections -->
+                <div class="detail-sections">
+                    <!-- Thông tin cơ bản -->
+                    <div class="detail-section">
+                        <h4>👤 Thông tin cơ bản</h4>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <span class="label">CCCD:</span>
+                                <span class="value">@(string.IsNullOrEmpty(detail.IdentityNumber) ? "—" : detail.IdentityNumber)</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="label">Giới tính:</span>
+                                <span class="value">@detail.Gender</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="label">Tuổi:</span>
+                                <span class="value">@(detail.Age?.ToString() ?? "—")</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="label">Nguyên nhân tử vong:</span>
+                                <span class="value">@(string.IsNullOrEmpty(detail.CauseOfDeath) ? "—" : detail.CauseOfDeath)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Thông tin lưu trữ -->
+                    <div class="detail-section">
+                        <h4>🏥 Thông tin lưu trữ</h4>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <span class="label">Vị trí:</span>
+                                <span class="value location">📍 @detail.StorageLocation</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="label">Ngày tiếp nhận:</span>
+                                <span class="value">@detail.ReceptionTime.ToString("dd/MM/yyyy HH:mm")</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="label">Ngày tử vong:</span>
+                                <span class="value">@(detail.DeathTime?.ToString("dd/MM/yyyy HH:mm") ?? "—")</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="label">Số ngày lưu trữ:</span>
+                                <span class="value">@detail.DaysInStorage ngày</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Thông tin thân nhân -->
+                    <div class="detail-section">
+                        <h4>👨‍👩‍👧 Thông tin thân nhân</h4>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <span class="label">Họ tên:</span>
+                                <span class="value">@(string.IsNullOrEmpty(detail.RelativeName) ? "—" : detail.RelativeName)</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="label">Số điện thoại:</span>
+                                <span class="value phone">@(string.IsNullOrEmpty(detail.RelativePhone) ? "—" : detail.RelativePhone)</span>
+                            </div>
+                            <div class="detail-item full-width">
+                                <span class="label">Địa chỉ:</span>
+                                <span class="value">@(string.IsNullOrEmpty(detail.RelativeAddress) ? "—" : detail.RelativeAddress)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chi phí -->
+                    <div class="detail-section cost-section">
+                        <h4>💰 Chi phí lưu trữ</h4>
+                        <div class="cost-summary">
+                            <div class="cost-item">
+                                <span>Đơn giá:</span>
+                                <span>@detail.PricePerDay.ToString("N0")đ/ngày</span>
+                            </div>
+                            <div class="cost-item">
+                                <span>Số ngày:</span>
+                                <span>@detail.DaysInStorage ngày</span>
+                            </div>
+                            <div class="cost-item total">
+                                <span>Tổng cộng:</span>
+                                <span class="total-value">@detail.TotalCost.ToString("N0")đ</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Ghi chú -->
+                    @if (!string.IsNullOrEmpty(detail.Notes))
+                    {
+                        <div class="detail-section">
+                            <h4>📝 Ghi chú</h4>
+                            <p class="notes-text">@detail.Notes</p>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                @if (detail.Status != "Đã bàn giao")
+                {
+                    <button class="btn btn-secondary" @onclick="OnEdit">
+                        ✏️ Chỉnh sửa
+                    </button>
+                    <button class="btn btn-success" @onclick="OnHandover">
+                        📤 Bàn giao
+                    </button>
+                }
+                <button class="btn btn-primary" @onclick="OnClose">
+                    Đóng
+                </button>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Full Image Modal -->
+@if (showFullImage && !string.IsNullOrEmpty(detail?.ImagePath))
+{
+    <div class="image-modal-overlay" @onclick="CloseFullImage">
+        <div class="image-modal-content" @onclick:stopPropagation>
+            <button class="image-close-btn" @onclick="CloseFullImage">✕</button>
+            <img src="@detail.ImagePath" alt="@detail.FullName" />
+            <div class="image-modal-caption">@detail.FullName</div>
+        </div>
+    </div>
+}
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 20px;
+    }
+
+    .modal-content {
+        background: #1e293b;
+        border-radius: 16px;
+        border: 1px solid #334155;
+        max-width: 700px;
+        width: 100%;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 18px;
+        color: #f8fafc;
+    }
+
+    .close-btn {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 20px;
+        cursor: pointer;
+        padding: 4px;
+    }
+
+    .close-btn:hover {
+        color: #f8fafc;
+    }
+
+    .modal-body {
+        padding: 24px;
+        overflow-y: auto;
+        flex: 1;
+    }
+
+    .modal-body.loading, .modal-body.error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 200px;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid #334155;
+    }
+
+    .detail-header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 24px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .detail-avatar-section {
+        flex-shrink: 0;
+    }
+
+    .detail-avatar {
+        width: 70px;
+        height: 70px;
+        background: linear-gradient(135deg, #4f46e5, #6366f1);
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        font-weight: 700;
+        color: white;
+    }
+
+    .detail-avatar-image {
+        width: 70px;
+        height: 70px;
+        border-radius: 16px;
+        overflow: hidden;
+        cursor: pointer;
+        position: relative;
+        border: 2px solid #4f46e5;
+        transition: all 0.3s ease;
+    }
+
+    .detail-avatar-image:hover {
+        border-color: #818cf8;
+        transform: scale(1.05);
+    }
+
+    .detail-avatar-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .detail-avatar-image .image-overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+    }
+
+    .detail-avatar-image:hover .image-overlay {
+        opacity: 1;
+    }
+
+    .image-overlay span {
+        color: white;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .detail-title h2 {
+        margin: 0 0 8px 0;
+        font-size: 22px;
+        color: #f8fafc;
+    }
+
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .status-badge.in-storage {
+        background: rgba(59, 130, 246, 0.15);
+        color: #3b82f6;
+    }
+
+    .status-badge.pending {
+        background: rgba(245, 158, 11, 0.15);
+        color: #f59e0b;
+    }
+
+    .status-badge.handed-over {
+        background: rgba(16, 185, 129, 0.15);
+        color: #10b981;
+    }
+
+    .detail-section {
+        margin-bottom: 24px;
+    }
+
+    .detail-section h4 {
+        margin: 0 0 16px 0;
+        font-size: 15px;
+        color: #94a3b8;
+        font-weight: 600;
+    }
+
+    .detail-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+
+    .detail-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .detail-item.full-width {
+        grid-column: 1 / -1;
+    }
+
+    .detail-item .label {
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .detail-item .value {
+        font-size: 15px;
+        color: #f8fafc;
+    }
+
+    .detail-item .value.location {
+        color: #4f46e5;
+        font-weight: 500;
+    }
+
+    .detail-item .value.phone {
+        color: #10b981;
+    }
+
+    .cost-section {
+        background: #334155;
+        border-radius: 12px;
+        padding: 16px;
+    }
+
+    .cost-summary {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .cost-item {
+        display: flex;
+        justify-content: space-between;
+        color: #94a3b8;
+        font-size: 14px;
+    }
+
+    .cost-item.total {
+        padding-top: 12px;
+        border-top: 1px dashed #475569;
+        font-weight: 600;
+        color: #f8fafc;
+    }
+
+    .total-value {
+        color: #10b981;
+        font-size: 18px;
+    }
+
+    .notes-text {
+        color: #94a3b8;
+        font-size: 14px;
+        line-height: 1.6;
+        margin: 0;
+    }
+
+    .btn-success {
+        background: #10b981;
+        border-color: #10b981;
+    }
+
+    .btn-success:hover {
+        background: #059669;
+    }
+
+    /* Full Image Modal */
+    .image-modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.9);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2000;
+        padding: 40px;
+    }
+
+    .image-modal-content {
+        position: relative;
+        max-width: 90vw;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .image-modal-content img {
+        max-width: 100%;
+        max-height: 80vh;
+        object-fit: contain;
+        border-radius: 12px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    .image-close-btn {
+        position: absolute;
+        top: -40px;
+        right: 0;
+        background: rgba(255, 255, 255, 0.1);
+        border: none;
+        color: white;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        font-size: 18px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+    }
+
+    .image-close-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+    }
+
+    .image-modal-caption {
+        margin-top: 16px;
+        color: #f8fafc;
+        font-size: 16px;
+        font-weight: 500;
+    }
+</style>
+
+@code {
+    [Parameter] public int CorpseId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnHandover { get; set; }
+
+    private CorpseDetailDto? detail;
+    private bool isLoading = true;
+    private bool showFullImage = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDetail();
+    }
+
+    private async Task LoadDetail()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await CorpseService.GetCorpseDetailAsync(CorpseId);
+            if (result.Success && result.Data != null)
+            {
+                detail = result.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi tải chi tiết: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowFullImage()
+    {
+        if (!string.IsNullOrEmpty(detail?.ImagePath))
+        {
+            showFullImage = true;
+        }
+    }
+
+    private void CloseFullImage()
+    {
+        showFullImage = false;
+    }
+
+    private string GetStatusClass(string status)
+    {
+        return status switch
+        {
+            "Đang lưu trữ" or "Đang lưu kho" => "in-storage",
+            "Chờ bàn giao" or "Mới tiếp nhận" => "pending",
+            "Đã bàn giao" => "handed-over",
+            _ => ""
+        };
+    }
+
+    private string GetStatusIcon(string status)
+    {
+        return status switch
+        {
+            "Đang lưu trữ" or "Đang lưu kho" => "🏥",
+            "Chờ bàn giao" or "Mới tiếp nhận" => "⏳",
+            "Đã bàn giao" => "✅",
+            _ => "📋"
+        };
+    }
+}

@@ -1,0 +1,107 @@
+﻿@using ApexCharts
+@using MorgueManager.Core.DTOs
+
+<div class="chart-container">
+    <h3 class="chart-title">🏢 Công suất theo khu vực</h3>
+    
+    @if (ZoneStats != null && ZoneStats.Any())
+    {
+        <ApexChart TItem="ZoneReportDto"
+                   Title=""
+                   Options="chartOptions"
+                   Height="300">
+            
+            <ApexPointSeries TItem="ZoneReportDto"
+                             Items="@ZoneStats"
+                             SeriesType="SeriesType.Bar"
+                             Name="Đang dùng"
+                             XValue="@(e => e.ZoneName)"
+                             YAggregate="@(e => e.Sum(x => x.OccupiedSlots))"
+                             OrderBy="e => e.X" />
+            
+            <ApexPointSeries TItem="ZoneReportDto"
+                             Items="@ZoneStats"
+                             SeriesType="SeriesType.Bar"
+                             Name="Còn trống"
+                             XValue="@(e => e.ZoneName)"
+                             YAggregate="@(e => e.Sum(x => x.AvailableSlots))"
+                             OrderBy="e => e.X" />
+        </ApexChart>
+    }
+    else
+    {
+        <div class="no-data">
+            <p>📊 Chưa có dữ liệu khu vực</p>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<ZoneReportDto> ZoneStats { get; set; } = new();
+
+    private ApexChartOptions<ZoneReportDto> chartOptions = new()
+    {
+        Chart = new Chart
+        {
+            Type = ChartType.Bar,
+            Toolbar = new Toolbar { Show = false },
+            Background = "transparent",
+            Stacked = true
+        },
+        Colors = new List<string> { "#f59e0b", "#10b981" },
+        Theme = new Theme { Mode = Mode.Dark },
+        PlotOptions = new PlotOptions
+        {
+            Bar = new PlotOptionsBar
+            {
+                Horizontal = true,
+                BorderRadius = 6
+            }
+        },
+        Xaxis = new XAxis
+        {
+            Labels = new XAxisLabels
+            {
+                Style = new AxisLabelStyle { Colors = "#94a3b8" }
+            }
+        },
+        Yaxis = new List<YAxis>
+        {
+            new YAxis
+            {
+                Labels = new YAxisLabels
+                {
+                    Style = new AxisLabelStyle { Colors = "#94a3b8" }
+                }
+            }
+        },
+        Grid = new Grid { BorderColor = "#334155" },
+        Legend = new Legend
+        {
+            Position = LegendPosition.Top,
+            Labels = new LegendLabels { Colors = "#f8fafc" }
+        }
+    };
+}
+
+<style>
+    .chart-container {
+        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        border: 1px solid #334155;
+        border-radius: 16px;
+        padding: 24px;
+    }
+
+    .chart-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: #f8fafc;
+        margin-bottom: 20px;
+    }
+
+    .no-data {
+        text-align: center;
+        padding: 60px 20px;
+        color: #64748b;
+    }
+</style>

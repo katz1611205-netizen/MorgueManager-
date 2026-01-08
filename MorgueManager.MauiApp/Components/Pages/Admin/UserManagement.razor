@@ -1,0 +1,929 @@
+﻿@page "/admin"
+@inject IAdminService AdminService
+@inject ToastService Toast
+@inject AuthStateService AuthState
+
+<ProductTour ModuleName="Admin" AutoStart="true" />
+
+<div class="page-container" id="admin-page-container">
+    <!-- Header -->
+    <div class="page-header">
+        <div class="header-left">
+            <h1 class="page-title">⚙️ Quản trị Hệ thống</h1>
+            <p class="page-subtitle">Quản lý người dùng và cài đặt</p>
+        </div>
+        <div class="header-actions">
+            <button class="btn btn-primary" @onclick="ShowAddUser" id="add-user-button">
+                <span>➕</span> Thêm người dùng
+            </button>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs" id="admin-tabs">
+        <button class="tab @(activeTab == "users" ? "active" : "")" @onclick='() => activeTab = "users"'>
+            👥 Người dùng
+        </button>
+        <button class="tab @(activeTab == "settings" ? "active" : "")" @onclick='() => SwitchToSettings()'>
+            🔧 Cài đặt
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <LoadingSpinner />
+    }
+    else if (activeTab == "users")
+    {
+        <!-- User List -->
+        <div class="card" id="user-list-container">
+            <div class="card-header">
+                <h3 class="card-title">Danh sách người dùng (@users.Count)</h3>
+                <div class="search-box">
+                    <input type="text" placeholder="🔍 Tìm kiếm..." @bind="searchText" @bind:event="oninput" />
+                </div>
+            </div>
+            <div class="card-body">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Tên đăng nhập</th>
+                            <th>Họ tên</th>
+                            <th>Vai trò</th>
+                            <th>Trạng thái</th>
+                            <th>Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var user in FilteredUsers)
+                        {
+                            <tr>
+                                <td>@user.Id</td>
+                                <td>
+                                    <span class="username">@user.Username</span>
+                                </td>
+                                <td>@user.FullName</td>
+                                <td>
+                                    <span class="badge @GetRoleBadgeClass(user.Role)">
+                                        @GetRoleDisplayName(user.Role)
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="status-badge @(user.IsActive ? "status-active" : "status-inactive")">
+                                        @(user.IsActive ? "✅ Hoạt động" : "🔒 Đã khóa")
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <button class="btn-icon" title="Reset mật khẩu" @onclick="() => ResetPassword(user)">
+                                            🔑
+                                        </button>
+                                        <button class="btn-icon" title="@(user.IsActive ? "Khóa" : "Mở khóa")" 
+                                                @onclick="() => ToggleUserStatus(user)">
+                                            @(user.IsActive ? "🔒" : "🔓")
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                @if (!FilteredUsers.Any())
+                {
+                    <div class="empty-state">
+                        <span class="empty-icon">👥</span>
+                        <p>Không tìm thấy người dùng</p>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else if (activeTab == "settings")
+    {
+        <!-- Settings -->
+        <div class="card" id="system-settings">
+            <div class="card-header">
+                <h3 class="card-title">Cài đặt hệ thống</h3>
+            </div>
+            <div class="card-body">
+                <!-- Storage Price Section -->
+                <div class="settings-section">
+                    <h4>💰 Giá lưu trữ</h4>
+                    <div class="setting-item">
+                        <div class="setting-info">
+                            <span class="setting-label">Giá lưu trữ mỗi ngày</span>
+                            <span class="setting-desc">Đơn giá lưu trữ thi thể tính theo ngày (VNĐ)</span>
+                        </div>
+                        <div class="price-input-group">
+                            <input type="number" 
+                                   class="price-input" 
+                                   @bind="pricePerDay" 
+                                   @bind:event="oninput"
+                                   min="0" 
+                                   step="10000"
+                                   placeholder="Nhập giá..." />
+                            <span class="price-unit">VNĐ/ngày</span>
+                        </div>
+                    </div>
+                    <div class="setting-item price-preview">
+                        <div class="setting-info">
+                            <span class="setting-label">Ước tính chi phí</span>
+                            <span class="setting-desc">Tham khảo chi phí lưu trữ theo thời gian</span>
+                        </div>
+                        <div class="price-estimates">
+                            <div class="estimate-item">
+                                <span class="estimate-label">7 ngày:</span>
+                                <span class="estimate-value">@FormatCurrency(pricePerDay * 7)</span>
+                            </div>
+                            <div class="estimate-item">
+                                <span class="estimate-label">30 ngày:</span>
+                                <span class="estimate-value">@FormatCurrency(pricePerDay * 30)</span>
+                            </div>
+                            <div class="estimate-item">
+                                <span class="estimate-label">90 ngày:</span>
+                                <span class="estimate-value">@FormatCurrency(pricePerDay * 90)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn btn-primary" @onclick="SaveStoragePrice" disabled="@isSavingPrice">
+                            @(isSavingPrice ? "Đang lưu..." : "💾 Lưu giá lưu trữ")
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Organization Info Section -->
+                <div class="settings-section">
+                    <h4>🏥 Thông tin tổ chức</h4>
+                    <div class="setting-item">
+                        <div class="setting-info">
+                            <span class="setting-label">Tên tổ chức</span>
+                            <span class="setting-desc">Tên bệnh viện hoặc cơ sở y tế</span>
+                        </div>
+                        <input type="text" 
+                               class="form-input" 
+                               @bind="organizationName" 
+                               placeholder="Nhập tên tổ chức..." />
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn btn-primary" @onclick="SaveOrganizationInfo" disabled="@isSavingOrg">
+                            @(isSavingOrg ? "Đang lưu..." : "💾 Lưu thông tin")
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Data Cleanup Section -->
+                <div class="settings-section">
+                    <h4>🗄️ Dữ liệu</h4>
+                    <div class="setting-item">
+                        <div class="setting-info">
+                            <span class="setting-label">Dọn dẹp dữ liệu cũ</span>
+                            <span class="setting-desc">Xóa các bản ghi đã bàn giao quá 5 năm</span>
+                        </div>
+                        <button class="btn btn-warning" @onclick="CleanupOldData" disabled="@isCleaningUp">
+                            @(isCleaningUp ? "Đang xử lý..." : "🧹 Dọn dẹp")
+                        </button>
+                    </div>
+                </div>
+
+                <!-- System Info Section -->
+                <div class="settings-section">
+                    <h4>ℹ️ Thông tin</h4>
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <span class="info-label">Phiên bản</span>
+                            <span class="info-value">1.0.0</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">Người dùng hiện tại</span>
+                            <span class="info-value">@AuthState.CurrentUser?.FullName</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Add User Modal -->
+@if (showAddUserModal)
+{
+    <AddUserModal OnClose="CloseAddUserModal" OnUserCreated="OnUserCreated" />
+}
+
+<!-- Confirm Dialog -->
+<ConfirmDialog @bind-IsVisible="showConfirmDialog"
+               Title="@confirmTitle"
+               Message="@confirmMessage"
+               Type="@confirmType"
+               ConfirmText="@confirmButtonText"
+               OnResult="HandleConfirmResult" />
+
+<!-- Password Display Modal -->
+@if (showPasswordModal)
+{
+    <div class="modal-overlay" @onclick="ClosePasswordModal">
+        <div class="password-modal" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3>🔑 Mật khẩu mới</h3>
+                <button class="close-btn" @onclick="ClosePasswordModal">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="password-display">
+                    <p>Mật khẩu mới cho <strong>@passwordForUser</strong>:</p>
+                    <div class="password-box">
+                        <code>@generatedPassword</code>
+                        <button class="btn-copy" @onclick="CopyPassword" title="Sao chép">📋</button>
+                    </div>
+                    <p class="password-note">⚠️ Vui lòng lưu lại mật khẩu này. Người dùng nên đổi mật khẩu ngay sau khi đăng nhập.</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" @onclick="ClosePasswordModal">Đóng</button>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .page-container {
+        padding: 24px;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 24px;
+    }
+
+    .page-title {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    .page-subtitle {
+        color: var(--text-secondary);
+        margin: 4px 0 0 0;
+    }
+
+    /* Tabs */
+    .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 24px;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 8px;
+    }
+
+    .tab {
+        padding: 10px 20px;
+        background: transparent;
+        border: none;
+        color: var(--text-secondary);
+        cursor: pointer;
+        border-radius: 8px 8px 0 0;
+        transition: all 0.2s;
+    }
+
+    .tab:hover {
+        background: var(--bg-hover);
+        color: var(--text-primary);
+    }
+
+    .tab.active {
+        background: var(--primary-color);
+        color: white;
+    }
+
+    /* Table */
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .data-table th,
+    .data-table td {
+        padding: 12px 16px;
+        text-align: left;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .data-table th {
+        background: var(--bg-secondary);
+        font-weight: 600;
+        color: var(--text-secondary);
+        font-size: 12px;
+        text-transform: uppercase;
+    }
+
+    .data-table tbody tr:hover {
+        background: var(--bg-hover);
+    }
+
+    .username {
+        font-family: monospace;
+        background: var(--bg-secondary);
+        padding: 2px 8px;
+        border-radius: 4px;
+    }
+
+    /* Badges */
+    .badge {
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .badge-admin {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .badge-staff {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    .status-badge {
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+    }
+
+    .status-active {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-inactive {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    /* Action buttons */
+    .action-buttons {
+        display: flex;
+        gap: 8px;
+    }
+
+    .btn-icon {
+        width: 36px;
+        height: 36px;
+        border: none;
+        background: var(--bg-secondary);
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 16px;
+        transition: all 0.2s;
+    }
+
+    .btn-icon:hover {
+        background: var(--bg-hover);
+        transform: scale(1.1);
+    }
+
+    /* Search */
+    .search-box input {
+        padding: 8px 16px;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        width: 250px;
+    }
+
+    /* Empty state */
+    .empty-state {
+        text-align: center;
+        padding: 48px;
+        color: var(--text-secondary);
+    }
+
+    .empty-icon {
+        font-size: 48px;
+        display: block;
+        margin-bottom: 16px;
+    }
+
+    /* Settings */
+    .settings-section {
+        margin-bottom: 32px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .settings-section:last-child {
+        border-bottom: none;
+    }
+
+    .settings-section h4 {
+        color: var(--text-primary);
+        margin-bottom: 16px;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    .setting-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px;
+        background: var(--bg-secondary);
+        border-radius: 8px;
+        margin-bottom: 12px;
+    }
+
+    .setting-label {
+        font-weight: 500;
+        color: var(--text-primary);
+    }
+
+    .setting-desc {
+        font-size: 13px;
+        color: var(--text-secondary);
+        display: block;
+        margin-top: 4px;
+    }
+
+    .setting-actions {
+        margin-top: 16px;
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    /* Price Input */
+    .price-input-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .price-input {
+        width: 180px;
+        padding: 10px 14px;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font-size: 16px;
+        font-weight: 600;
+        text-align: right;
+    }
+
+    .price-input:focus {
+        outline: none;
+        border-color: var(--primary-color);
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+    }
+
+    .price-unit {
+        color: var(--text-secondary);
+        font-size: 14px;
+        white-space: nowrap;
+    }
+
+    /* Price Preview */
+    .price-preview {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .price-estimates {
+        display: flex;
+        gap: 24px;
+        width: 100%;
+        margin-top: 8px;
+    }
+
+    .estimate-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .estimate-label {
+        font-size: 12px;
+        color: var(--text-secondary);
+    }
+
+    .estimate-value {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--primary-color);
+    }
+
+    /* Form Input */
+    .form-input {
+        width: 300px;
+        padding: 10px 14px;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font-size: 14px;
+    }
+
+    .form-input:focus {
+        outline: none;
+        border-color: var(--primary-color);
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+    }
+
+    .info-item {
+        background: var(--bg-secondary);
+        padding: 16px;
+        border-radius: 8px;
+    }
+
+    .info-label {
+        display: block;
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-bottom: 4px;
+    }
+
+    .info-value {
+        font-weight: 500;
+        color: var(--text-primary);
+    }
+
+    /* Password Modal */
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1100;
+    }
+
+    .password-modal {
+        background: var(--bg-card);
+        border-radius: 16px;
+        border: 1px solid var(--border-color);
+        width: 400px;
+    }
+
+    .password-modal .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .password-modal .modal-header h3 {
+        margin: 0;
+        color: var(--text-primary);
+    }
+
+    .password-modal .modal-body {
+        padding: 24px;
+    }
+
+    .password-modal .modal-footer {
+        padding: 16px 20px;
+        border-top: 1px solid var(--border-color);
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .password-display {
+        text-align: center;
+    }
+
+    .password-box {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: var(--bg-secondary);
+        padding: 16px 24px;
+        border-radius: 8px;
+        margin: 16px 0;
+    }
+
+    .password-box code {
+        font-size: 24px;
+        font-weight: bold;
+        color: var(--primary-color);
+        letter-spacing: 2px;
+    }
+
+    .btn-copy {
+        background: none;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+    }
+
+    .password-note {
+        font-size: 13px;
+        color: var(--text-secondary);
+    }
+</style>
+
+@code {
+    private List<UserListDto> users = new();
+    private bool isLoading = true;
+    private string searchText = "";
+    private string activeTab = "users";
+    private bool isCleaningUp = false;
+
+    // Settings
+    private decimal pricePerDay = 500000;
+    private string organizationName = "";
+    private bool isSavingPrice = false;
+    private bool isSavingOrg = false;
+
+    // Add user modal
+    private bool showAddUserModal = false;
+
+    // Confirm dialog
+    private bool showConfirmDialog = false;
+    private string confirmTitle = "";
+    private string confirmMessage = "";
+    private string confirmButtonText = "Xác nhận";
+    private ConfirmDialog.ConfirmType confirmType = ConfirmDialog.ConfirmType.Question;
+    private Func<Task>? confirmAction;
+
+    // Password modal
+    private bool showPasswordModal = false;
+    private string generatedPassword = "";
+    private string passwordForUser = "";
+
+    private IEnumerable<UserListDto> FilteredUsers => 
+        string.IsNullOrWhiteSpace(searchText) 
+            ? users 
+            : users.Where(u => 
+                u.Username.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                u.FullName.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await AdminService.GetAllUsersAsync();
+            if (result.Success && result.Data != null)
+            {
+                users = result.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi tải danh sách: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SwitchToSettings()
+    {
+        activeTab = "settings";
+        await LoadSettings();
+    }
+
+    private async Task LoadSettings()
+    {
+        try
+        {
+            var result = await AdminService.GetSystemSettingsAsync();
+            if (result.Success && result.Data != null)
+            {
+                pricePerDay = result.Data.PricePerDay;
+                organizationName = result.Data.OrganizationName;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi tải cài đặt: {ex.Message}");
+        }
+    }
+
+    private async Task SaveStoragePrice()
+    {
+        if (pricePerDay < 0)
+        {
+            Toast.ShowError("Giá lưu trữ không hợp lệ!");
+            return;
+        }
+
+        isSavingPrice = true;
+        try
+        {
+            var settings = new SystemSettingsDto
+            {
+                PricePerDay = pricePerDay,
+                OrganizationName = organizationName
+            };
+            
+            var result = await AdminService.UpdateSystemSettingsAsync(settings);
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Đã lưu giá lưu trữ thành công!");
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi lưu cài đặt");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            isSavingPrice = false;
+        }
+    }
+
+    private async Task SaveOrganizationInfo()
+    {
+        if (string.IsNullOrWhiteSpace(organizationName))
+        {
+            Toast.ShowError("Vui lòng nhập tên tổ chức!");
+            return;
+        }
+
+        isSavingOrg = true;
+        try
+        {
+            var settings = new SystemSettingsDto
+            {
+                PricePerDay = pricePerDay,
+                OrganizationName = organizationName.Trim()
+            };
+            
+            var result = await AdminService.UpdateSystemSettingsAsync(settings);
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Đã lưu thông tin tổ chức thành công!");
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi lưu cài đặt");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            isSavingOrg = false;
+        }
+    }
+
+    private string FormatCurrency(decimal amount)
+    {
+        return amount.ToString("N0") + " ₫";
+    }
+
+    private void ShowAddUser()
+    {
+        showAddUserModal = true;
+    }
+
+    private void CloseAddUserModal()
+    {
+        showAddUserModal = false;
+    }
+
+    private async Task OnUserCreated(string password)
+    {
+        showAddUserModal = false;
+        generatedPassword = password;
+        passwordForUser = "người dùng mới";
+        showPasswordModal = true;
+        await LoadUsers();
+    }
+
+    private void ResetPassword(UserListDto user)
+    {
+        confirmTitle = "Reset mật khẩu";
+        confirmMessage = $"Bạn có chắc muốn reset mật khẩu cho '{user.FullName}'?";
+        confirmType = ConfirmDialog.ConfirmType.Warning;
+        confirmButtonText = "Reset";
+        confirmAction = async () =>
+        {
+            var result = await AdminService.ResetPasswordAsync(user.Id);
+            if (result.Success && result.Data != null)
+            {
+                generatedPassword = result.Data;
+                passwordForUser = user.Username;
+                showPasswordModal = true;
+                Toast.ShowSuccess("Đã reset mật khẩu thành công!");
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi reset mật khẩu");
+            }
+        };
+        showConfirmDialog = true;
+    }
+
+    private void ToggleUserStatus(UserListDto user)
+    {
+        var action = user.IsActive ? "khóa" : "mở khóa";
+        confirmTitle = $"{(user.IsActive ? "Khóa" : "Mở khóa")} tài khoản";
+        confirmMessage = $"Bạn có chắc muốn {action} tài khoản '{user.Username}'?";
+        confirmType = user.IsActive ? ConfirmDialog.ConfirmType.Danger : ConfirmDialog.ConfirmType.Question;
+        confirmButtonText = user.IsActive ? "Khóa" : "Mở khóa";
+        confirmAction = async () =>
+        {
+            var result = await AdminService.ToggleUserStatusAsync(user.Id);
+            if (result.Success)
+            {
+                Toast.ShowSuccess($"Đã {action} tài khoản thành công!");
+                await LoadUsers();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? $"Lỗi {action} tài khoản");
+            }
+        };
+        showConfirmDialog = true;
+    }
+
+    private async Task HandleConfirmResult(bool confirmed)
+    {
+        if (confirmed && confirmAction != null)
+        {
+            await confirmAction();
+        }
+    }
+
+    private async Task CleanupOldData()
+    {
+        isCleaningUp = true;
+        try
+        {
+            var result = await AdminService.CleanupOldDataAsync();
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Đã dọn dẹp dữ liệu cũ thành công!");
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi dọn dẹp dữ liệu");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            isCleaningUp = false;
+        }
+    }
+
+    private void ClosePasswordModal()
+    {
+        showPasswordModal = false;
+        generatedPassword = "";
+        passwordForUser = "";
+    }
+
+    private async Task CopyPassword()
+    {
+        // In real app, use JS interop to copy to clipboard
+        Toast.ShowInfo("Đã sao chép mật khẩu!");
+    }
+
+    private string GetRoleBadgeClass(UserRole role) => role switch
+    {
+        UserRole.Admin => "badge-admin",
+        UserRole.Staff => "badge-staff",
+        _ => ""
+    };
+
+    private string GetRoleDisplayName(UserRole role) => role switch
+    {
+        UserRole.Admin => "👑 Quản trị",
+        UserRole.Staff => "👤 Nhân viên",
+        _ => "Không xác định"
+    };
+}

@@ -1,0 +1,70 @@
+﻿@inject ToastService ToastService
+@implements IDisposable
+
+<div class="toast-container">
+    @foreach (var toast in _toasts)
+    {
+        <div class="toast toast-@toast.Type.ToString().ToLower()">
+            <span class="toast-icon">
+                @GetIcon(toast.Type)
+            </span>
+            <div class="toast-content">
+                <div class="toast-title">@toast.Title</div>
+                <div class="toast-message">@toast.Message</div>
+            </div>
+            <button class="toast-close" @onclick="() => RemoveToast(toast)">✕</button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<ToastMessage> _toasts = new();
+
+    protected override void OnInitialized()
+    {
+        ToastService.OnShow += ShowToast;
+        ToastService.OnHide += HideAll;
+    }
+
+    private void ShowToast(ToastMessage message)
+    {
+        _toasts.Add(message);
+        StateHasChanged();
+
+        // Auto remove after duration
+        Task.Delay(message.Duration).ContinueWith(_ =>
+        {
+            InvokeAsync(() =>
+            {
+                RemoveToast(message);
+            });
+        });
+    }
+
+    private void RemoveToast(ToastMessage message)
+    {
+        _toasts.Remove(message);
+        StateHasChanged();
+    }
+
+    private void HideAll()
+    {
+        _toasts.Clear();
+        StateHasChanged();
+    }
+
+    private string GetIcon(ToastType type) => type switch
+    {
+        ToastType.Success => "✓",
+        ToastType.Error => "✕",
+        ToastType.Warning => "⚠",
+        ToastType.Info => "ℹ",
+        _ => "ℹ"
+    };
+
+    public void Dispose()
+    {
+        ToastService.OnShow -= ShowToast;
+        ToastService.OnHide -= HideAll;
+    }
+}

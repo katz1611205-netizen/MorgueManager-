@@ -1,0 +1,1006 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thông tin ngăn lưu trữ - MorgueManager</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            padding: 15px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: rgba(30, 41, 59, 0.8);
+            border-radius: 16px;
+            border: 1px solid #334155;
+        }
+
+        .header h1 {
+            color: #fff;
+            font-size: 1.4rem;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .header h1::before {
+            content: "🏥";
+            font-size: 1.4rem;
+        }
+
+        .header p {
+            color: #94a3b8;
+            font-size: 0.85rem;
+        }
+
+        /* Main Card */
+        .main-card {
+            background: #1e293b;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            border: 1px solid #334155;
+        }
+
+        .card-header {
+            padding: 20px;
+            text-align: center;
+            background: linear-gradient(135deg, #1e3a5f 0%, #1e293b 100%);
+            border-bottom: 1px solid #334155;
+        }
+
+        .location-code {
+            font-size: 2.2rem;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .location-code .pin {
+            color: #f472b6;
+            font-size: 2rem;
+        }
+
+        .location-code .pin::before {
+            content: "📍";
+        }
+
+        .badges {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .status-badge {
+            padding: 8px 18px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: #fff;
+        }
+
+        .zone-badge {
+            background: #334155;
+            color: #94a3b8;
+            padding: 8px 18px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        /* Storage Map Section */
+        .storage-map-section {
+            padding: 20px;
+            border-bottom: 1px solid #334155;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 15px;
+            color: #60a5fa;
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        .section-header::before {
+            content: "🗺️";
+            font-size: 0.95rem;
+        }
+
+        .storage-map-container {
+            background: #0f172a;
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid #334155;
+        }
+
+        .zone-title {
+            color: #94a3b8;
+            font-size: 0.8rem;
+            text-align: center;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .zone-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .storage-cell {
+            aspect-ratio: 1;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            font-weight: bold;
+            color: #fff;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+        }
+
+        .storage-cell.available {
+            background: #10b981;
+            opacity: 0.5;
+        }
+
+        .storage-cell.occupied {
+            background: #ef4444;
+            opacity: 0.5;
+        }
+
+        .storage-cell.maintenance {
+            background: #f59e0b;
+            opacity: 0.5;
+        }
+
+        .storage-cell.cleaning {
+            background: #8b5cf6;
+            opacity: 0.5;
+        }
+
+        /* Ngăn hiện tại - có thể click */
+        .storage-cell.current {
+            border: 3px solid #fff;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+            animation: pulse-highlight 1.5s infinite;
+            transform: scale(1.15);
+            z-index: 10;
+            position: relative;
+            opacity: 1;
+            cursor: pointer;
+        }
+
+        .storage-cell.current:hover {
+            transform: scale(1.2);
+        }
+
+        /* Các ngăn khác - không thể click */
+        .storage-cell.disabled {
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        @keyframes pulse-highlight {
+            0%, 100% { 
+                box-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+            }
+            50% { 
+                box-shadow: 0 0 30px rgba(255, 255, 255, 0.8), 0 0 40px rgba(96, 165, 250, 0.6);
+            }
+        }
+
+        .map-legend {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #334155;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+        }
+
+        .map-note {
+            text-align: center;
+            color: #64748b;
+            font-size: 0.7rem;
+            margin-top: 10px;
+            font-style: italic;
+        }
+
+        .map-note::before {
+            content: "💡 ";
+        }
+
+        /* Info Sections */
+        .info-section {
+            padding: 20px;
+            border-bottom: 1px solid #334155;
+        }
+
+        .info-section:last-child {
+            border-bottom: none;
+        }
+
+        .info-grid {
+            display: grid;
+            gap: 0;
+        }
+
+        .info-row {
+            display: grid;
+            grid-template-columns: 130px 1fr;
+            border-bottom: 1px solid #334155;
+        }
+
+        .info-row:last-child {
+            border-bottom: none;
+        }
+
+        .info-label {
+            color: #94a3b8;
+            font-size: 0.8rem;
+            padding: 12px 10px;
+            background: rgba(15, 23, 42, 0.5);
+            display: flex;
+            align-items: center;
+        }
+
+        .info-value {
+            color: #fff;
+            font-weight: 500;
+            font-size: 0.85rem;
+            padding: 12px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            text-align: right;
+            word-break: break-word;
+        }
+
+        .info-value.highlight {
+            color: #10b981;
+        }
+
+        .info-value.warning {
+            color: #f59e0b;
+        }
+
+        .info-value.danger {
+            color: #ef4444;
+        }
+
+        .info-value a {
+            color: #60a5fa;
+            text-decoration: none;
+        }
+
+        .info-value a:hover {
+            text-decoration: underline;
+        }
+
+        /* Tag styles */
+        .tag {
+            display: inline-block;
+            background: #374151;
+            color: #fbbf24;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            margin: 2px;
+        }
+
+        .tag.danger {
+            background: #7f1d1d;
+            color: #fca5a5;
+        }
+
+        /* Avatar/Image styles */
+        .avatar-section {
+            text-align: center;
+            padding: 20px;
+            border-bottom: 1px solid #334155;
+        }
+
+        .avatar-container {
+            width: 150px;
+            height: 150px;
+            margin: 0 auto 15px;
+            border-radius: 50%;
+            overflow: hidden;
+            border: 4px solid #334155;
+            background: #0f172a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .avatar-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .avatar-container .no-image {
+            font-size: 4rem;
+            color: #475569;
+        }
+
+        .avatar-container .no-image::before {
+            content: "👤";
+        }
+
+        .avatar-name {
+            color: #fff;
+            font-size: 1.3rem;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .avatar-info {
+            color: #94a3b8;
+            font-size: 0.85rem;
+        }
+
+        /* Detail Cards */
+        .detail-card {
+            background: #0f172a;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #334155;
+            margin-bottom: 15px;
+        }
+
+        .detail-card:last-child {
+            margin-bottom: 0;
+        }
+
+        .detail-card-header {
+            background: rgba(96, 165, 250, 0.1);
+            padding: 12px 15px;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .detail-card-header::before {
+            content: "👤";
+            font-size: 1rem;
+        }
+
+        .detail-card-header.medical {
+            background: rgba(239, 68, 68, 0.1);
+        }
+
+        .detail-card-header.medical::before {
+            content: "🏥";
+        }
+
+        .detail-card-header.contact {
+            background: rgba(16, 185, 129, 0.1);
+        }
+
+        .detail-card-header.contact::before {
+            content: "📞";
+        }
+
+        .detail-card-header h3 {
+            color: #60a5fa;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .detail-card-header.medical h3 {
+            color: #f87171;
+        }
+
+        .detail-card-header.contact h3 {
+            color: #34d399;
+        }
+
+        .detail-card-body {
+            padding: 0;
+        }
+
+        /* Alert Box */
+        .alert-box {
+            margin: 20px;
+            background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%);
+            border: 1px solid #ef4444;
+            border-radius: 10px;
+            padding: 15px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .alert-box .alert-icon {
+            font-size: 1.5rem;
+        }
+
+        .alert-box .alert-icon::before {
+            content: "⚠️";
+        }
+
+        .alert-box .alert-content {
+            flex: 1;
+        }
+
+        .alert-box .alert-title {
+            color: #fca5a5;
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-bottom: 3px;
+        }
+
+        .alert-box .alert-text {
+            color: #fecaca;
+            font-size: 0.8rem;
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 50px 20px;
+        }
+
+        .empty-icon {
+            font-size: 4rem;
+            margin-bottom: 15px;
+        }
+
+        .empty-text {
+            color: #94a3b8;
+            font-size: 1.1rem;
+            margin-bottom: 5px;
+        }
+
+        .empty-subtext {
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+
+        /* Footer */
+        .footer {
+            text-align: center;
+            margin-top: 20px;
+            padding: 15px;
+            color: #64748b;
+            font-size: 0.75rem;
+        }
+
+        .footer::before {
+            content: "MorgueManager © 2024 | Cập nhật: ";
+        }
+
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            color: #94a3b8;
+        }
+
+        .spinner {
+            width: 45px;
+            height: 45px;
+            border: 3px solid #334155;
+            border-top-color: #60a5fa;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Current location indicator */
+        .current-indicator {
+            background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%);
+            color: #fff;
+            padding: 10px 15px;
+            border-radius: 8px;
+            text-align: center;
+            margin-bottom: 15px;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .current-indicator .blink {
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* Call button */
+        .call-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+            color: white;
+            padding: 12px 25px;
+            border-radius: 25px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+        }
+
+        .call-btn::before {
+            content: "📞";
+        }
+
+        .call-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);
+        }
+
+        /* Responsive */
+        @media (max-width: 500px) {
+            .info-row {
+                grid-template-columns: 110px 1fr;
+            }
+            
+            .zone-grid {
+                gap: 5px;
+            }
+            
+            .storage-cell {
+                font-size: 0.6rem;
+            }
+
+            .location-code {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Hệ thống Quản lý Nhà xác</h1>
+            <p>Thông tin ngăn lưu trữ</p>
+        </div>
+
+        <div class="main-card" id="content">
+            <div class="loading">
+                <div class="spinner"></div>
+                <p>Đang tải thông tin...</p>
+            </div>
+        </div>
+
+        <div class="footer">
+            <span id="updateTime">--:--</span>
+        </div>
+    </div>
+
+    <script>
+        const pathParts = window.location.pathname.split('/');
+        let locationCode = pathParts[pathParts.length - 1] || pathParts[pathParts.length - 2];
+        
+        if (!locationCode || locationCode === 'storage' || locationCode === 'storage.html') {
+            locationCode = null;
+        }
+
+        const storageLayout = {
+            'A': ['A-01', 'A-02', 'A-03', 'A-04', 'A-05', 'A-06', 'A-07', 'A-08', 'A-09', 'A-10'],
+            'B': ['B-01', 'B-02', 'B-03', 'B-04', 'B-05', 'B-06', 'B-07', 'B-08', 'B-09', 'B-10']
+        };
+
+        let storageStates = {};
+
+        async function loadStorageInfo() {
+            const contentEl = document.getElementById('content');
+
+            if (!locationCode) {
+                contentEl.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">📍</div>
+                        <p class="empty-text">Chưa có mã ngăn</p>
+                        <p class="empty-subtext">Vui lòng quét mã QR từ ứng dụng</p>
+                    </div>
+                `;
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/storage/${locationCode}`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    await loadAllStorageStates();
+                    renderStorageInfo(data);
+                    document.getElementById('updateTime').textContent = data.lastUpdated || new Date().toLocaleString('vi-VN');
+                    return;
+                }
+            } catch (error) {
+                console.log('API error:', error);
+            }
+
+            contentEl.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-icon">❌</div>
+                    <p class="empty-text">Không tìm thấy ngăn "${locationCode}"</p>
+                    <p class="empty-subtext">Vui lòng kiểm tra lại mã ngăn</p>
+                </div>
+            `;
+        }
+
+        async function loadAllStorageStates() {
+            try {
+                const response = await fetch('/api/storage/map');
+                if (response.ok) {
+                    const data = await response.json();
+                    data.forEach(s => {
+                        storageStates[s.locationCode] = s.state;
+                    });
+                }
+            } catch (error) {
+                console.log('Could not load storage map');
+            }
+        }
+
+        function getStorageStateClass(code) {
+            const state = storageStates[code];
+            if (state === 1) return 'occupied';
+            if (state === 2) return 'maintenance';
+            if (state === 3) return 'cleaning';
+            return 'available';
+        }
+
+        function renderStorageMap(currentLocation) {
+            let mapHtml = `
+                <div class="storage-map-container">
+                    <div class="current-indicator">
+                        <span class="blink">●</span>
+                        <span>Vị trí hiện tại: <strong>${currentLocation}</strong></span>
+                    </div>
+            `;
+
+            // Render Zone A
+            mapHtml += `<div class="zone-title" style="text-align:left; margin-top:10px;">Khu A</div>`;
+            mapHtml += `<div class="zone-grid">`;
+            storageLayout['A'].forEach(code => {
+                const stateClass = getStorageStateClass(code);
+                const isCurrent = code === currentLocation;
+                const disabledClass = isCurrent ? '' : 'disabled';
+                const clickHandler = isCurrent ? 'onclick="scrollToDetails()"' : '';
+                
+                mapHtml += `
+                    <div class="storage-cell ${stateClass} ${isCurrent ? 'current' : ''} ${disabledClass}" 
+                         title="${code}${isCurrent ? ' (Click để xem chi tiết)' : ''}"
+                         ${clickHandler}>
+                        ${code.split('-')[1]}
+                    </div>
+                `;
+            });
+            mapHtml += `</div>`;
+
+            // Render Zone B
+            mapHtml += `<div class="zone-title" style="text-align:left; margin-top:15px;">Khu B</div>`;
+            mapHtml += `<div class="zone-grid">`;
+            storageLayout['B'].forEach(code => {
+                const stateClass = getStorageStateClass(code);
+                const isCurrent = code === currentLocation;
+                const disabledClass = isCurrent ? '' : 'disabled';
+                const clickHandler = isCurrent ? 'onclick="scrollToDetails()"' : '';
+                
+                mapHtml += `
+                    <div class="storage-cell ${stateClass} ${isCurrent ? 'current' : ''} ${disabledClass}" 
+                         title="${code}${isCurrent ? ' (Click để xem chi tiết)' : ''}"
+                         ${clickHandler}>
+                        ${code.split('-')[1]}
+                    </div>
+                `;
+            });
+            mapHtml += `</div>`;
+
+            // Legend
+            mapHtml += `
+                <div class="map-legend">
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:#10b981; opacity:0.5"></div>
+                        <span>Trống</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:#ef4444; opacity:0.5"></div>
+                        <span>Đang sử dụng</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:#f59e0b; opacity:0.5"></div>
+                        <span>Bảo trì</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:#8b5cf6; opacity:0.5"></div>
+                        <span>Chờ vệ sinh</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-dot" style="background:#3b82f6; border:2px solid #fff"></div>
+                        <span>Vị trí hiện tại</span>
+                    </div>
+                </div>
+                <div class="map-note">
+                    Click vào vị trí được highlight để xem chi tiết
+                </div>
+            `;
+
+            mapHtml += `</div>`;
+            return mapHtml;
+        }
+
+        function scrollToDetails() {
+            const detailsSection = document.getElementById('details-section');
+            if (detailsSection) {
+                detailsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function renderHealthTags(tags) {
+            if (!tags) return '';
+            const tagList = tags.split(',').map(t => t.trim()).filter(t => t);
+            if (tagList.length === 0) return '';
+            
+            return tagList.map(tag => {
+                const isDanger = tag.toLowerCase().includes('truyền nhiễm') || 
+                                tag.toLowerCase().includes('nguy hiểm') ||
+                                tag.toLowerCase().includes('hiv');
+                return `<span class="tag ${isDanger ? 'danger' : ''}">${tag}</span>`;
+            }).join('');
+        }
+
+        function renderStorageInfo(data) {
+            const contentEl = document.getElementById('content');
+            
+            let html = `
+                <div class="card-header">
+                    <div class="location-code">
+                        <span class="pin"></span>
+                        ${data.locationCode}
+                    </div>
+                    <div class="badges">
+                        <span class="status-badge" style="background: ${data.statusColor}">${data.status}</span>
+                        <span class="zone-badge">Khu ${data.zone}</span>
+                    </div>
+                </div>
+            `;
+
+            // Storage Map
+            html += `
+                <div class="storage-map-section">
+                    <div class="section-header">
+                        <span>Vị trí trên sơ đồ</span>
+                    </div>
+                    ${renderStorageMap(data.locationCode)}
+                </div>
+            `;
+
+            if (data.isOccupied) {
+                // Alert if overdue
+                if (data.isOverdue && data.alertMessage) {
+                    html += `
+                        <div class="alert-box">
+                            <div class="alert-icon"></div>
+                            <div class="alert-content">
+                                <div class="alert-title">Cảnh báo quá hạn</div>
+                                <div class="alert-text">${data.alertMessage}</div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                // Details Section
+                html += `<div id="details-section" class="info-section">`;
+
+                // Avatar Section - Hiển thị hình ảnh nhận dạng
+                const imageMarkup = data.imagePath ? 
+                    `<img src="/${data.imagePath}" alt="Ảnh nhận dạng" onerror="this.parentElement.innerHTML='<div class=&quot;no-image&quot;></div>'" />` : 
+                    `<div class="no-image"></div>`;
+                
+                html += `
+                    <div class="avatar-section">
+                        <div class="avatar-container">
+                            ${imageMarkup}
+                        </div>
+                        <div class="avatar-name">${data.occupantName || 'Chưa có tên'}</div>
+                        <div class="avatar-info">${data.gender || ''} ${data.age ? '• ' + data.age + ' tuổi' : ''}</div>
+                    </div>
+                `;
+
+                // Card 1: Thông tin cơ bản
+                html += `
+                    <div class="detail-card">
+                        <div class="detail-card-header">
+                            <h3>Thông tin cơ bản</h3>
+                        </div>
+                        <div class="detail-card-body">
+                            <div class="info-grid">
+                                <div class="info-row">
+                                    <div class="info-label">Họ và tên</div>
+                                    <div class="info-value"><strong>${data.occupantName || '-'}</strong></div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">Giới tính</div>
+                                    <div class="info-value">${data.gender || '-'}</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">Ngày tiếp nhận</div>
+                                    <div class="info-value">${data.receptionDate || '-'}</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">Số ngày lưu</div>
+                                    <div class="info-value ${data.isOverdue ? 'danger' : 'highlight'}">
+                                        <strong>${data.daysInStorage} ngày</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                // Card 2: Thông tin y tế
+                html += `
+                    <div class="detail-card">
+                        <div class="detail-card-header medical">
+                            <h3>Thông tin y tế</h3>
+                        </div>
+                        <div class="detail-card-body">
+                            <div class="info-grid">
+                                <div class="info-row">
+                                    <div class="info-label">Nguyên nhân tử vong</div>
+                                    <div class="info-value">${data.causeOfDeath || 'Chưa xác định'}</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">Cảnh báo y tế</div>
+                                    <div class="info-value">${data.healthTags ? renderHealthTags(data.healthTags) : '<span style="color:#64748b">Không có</span>'}</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">Tuổi</div>
+                                    <div class="info-value">${data.age ? data.age + ' tuổi' : 'Chưa xác định'}</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">Thời gian tử vong</div>
+                                    <div class="info-value">${data.deathDate || 'Chưa xác định'}</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">Ghi chú</div>
+                                    <div class="info-value">${data.notes || '<span style="color:#64748b">Không có</span>'}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                // Card 3: Liên hệ thân nhân
+                const phoneMarkup = data.relativePhone ? 
+                    `<a href="tel:${data.relativePhone}">${data.relativePhone}</a>` : 
+                    'Chưa có thông tin';
+                
+                const addressRow = data.relativeAddress ? `
+                                <div class="info-row">
+                                    <div class="info-label">Địa chỉ</div>
+                                    <div class="info-value">${data.relativeAddress}</div>
+                                </div>
+                                ` : '';
+                
+                html += `
+                    <div class="detail-card">
+                        <div class="detail-card-header contact">
+                            <h3>Liên hệ thân nhân</h3>
+                        </div>
+                        <div class="detail-card-body">
+                            <div class="info-grid">
+                                <div class="info-row">
+                                    <div class="info-label">Tên thân nhân</div>
+                                    <div class="info-value">${data.relativeName || 'Chưa có thông tin'}</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">Số điện thoại</div>
+                                    <div class="info-value">
+                                        ${phoneMarkup}
+                                    </div>
+                                </div>
+                                ${addressRow}
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                // Call button
+                if (data.relativePhone) {
+                    html += `
+                        <div style="padding: 15px; text-align: center;">
+                            <a href="tel:${data.relativePhone}" class="call-btn">
+                                Gọi thân nhân
+                            </a>
+                        </div>
+                    `;
+                }
+
+                html += `</div>`; // End details-section
+
+            } else {
+                // Empty storage
+                let icon = '✅';
+                let message = data.status;
+                
+                if (data.status.includes('bảo trì')) {
+                    icon = '🔧';
+                } else if (data.status.includes('vệ sinh')) {
+                    icon = '🧹';
+                }
+
+                html += `
+                    <div class="empty-state">
+                        <div class="empty-icon">${icon}</div>
+                        <p class="empty-text">${message}</p>
+                        <p class="empty-subtext">Ngăn này hiện không có người lưu trữ</p>
+                    </div>
+                `;
+            }
+
+            contentEl.innerHTML = html;
+        }
+
+        // Load data on page load
+        loadStorageInfo();
+
+        // Auto refresh every 60 seconds
+        setInterval(() => {
+            if (locationCode) {
+                loadStorageInfo();
+            }
+        }, 60000);
+    </script>
+</body>
+</html>

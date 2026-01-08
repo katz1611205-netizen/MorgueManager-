@@ -1,0 +1,1036 @@
+﻿@page "/storage"
+@namespace MorgueManager.MauiApp.Components.Pages.Storage
+@inject IStorageService StorageService
+@inject NavigationService NavService
+@inject ToastService Toast
+
+<ProductTour ModuleName="Storage" AutoStart="true" />
+
+<div class="storage-page" id="storage-page-container">
+    <!-- Header -->
+    <div class="page-header">
+        <div class="header-left">
+            <h2 class="page-title">🗄️ Sơ đồ Kho lạnh</h2>
+            <p class="page-subtitle">Quản lý và theo dõi trạng thái các ngăn lưu trữ</p>
+        </div>
+        <div class="header-right">
+            <button class="btn btn-secondary" @onclick="ShowAlertsDialog">
+                <span class="btn-icon">⚠️</span>
+                <span>Cảnh báo (@stats.OverdueSlots)</span>
+            </button>
+            <button class="btn btn-primary" @onclick="RefreshData">
+                <span class="btn-icon">🔄</span>
+                <span>Làm mới</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Stats Overview -->
+    <div class="stats-overview">
+        <div class="stat-item">
+            <div class="stat-icon total">🗄️</div>
+            <div class="stat-info">
+                <span class="stat-value">@stats.TotalSlots</span>
+                <span class="stat-label">Tổng ngăn</span>
+            </div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-icon available">✅</div>
+            <div class="stat-info">
+                <span class="stat-value">@stats.AvailableSlots</span>
+                <span class="stat-label">Trống</span>
+            </div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-icon occupied">👤</div>
+            <div class="stat-info">
+                <span class="stat-value">@stats.OccupiedSlots</span>
+                <span class="stat-label">Đang dùng</span>
+            </div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-icon maintenance">🔧</div>
+            <div class="stat-info">
+                <span class="stat-value">@stats.MaintenanceSlots</span>
+                <span class="stat-label">Bảo trì</span>
+            </div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-icon overdue">⚠️</div>
+            <div class="stat-info">
+                <span class="stat-value">@stats.OverdueSlots</span>
+                <span class="stat-label">Quá hạn</span>
+            </div>
+        </div>
+        <div class="stat-item usage">
+            <div class="usage-bar">
+                <div class="usage-fill" style="width: @(stats.UsagePercentage)%;"></div>
+            </div>
+            <span class="usage-text">@stats.UsagePercentage% sử dụng</span>
+        </div>
+    </div>
+
+    <!-- Zone Tabs -->
+    <div class="zone-tabs" id="zone-tabs">
+        <button class="zone-tab @(selectedZone == "" ? "active" : "")" @onclick="FilterByZoneAll">
+            Tất cả
+        </button>
+        <button class="zone-tab @(selectedZone == "A" ? "active" : "")" @onclick="FilterByZoneA">
+            Zone A (@stats.ZoneAOccupied/@stats.ZoneATotal)
+        </button>
+        <button class="zone-tab @(selectedZone == "B" ? "active" : "")" @onclick="FilterByZoneB">
+            Zone B (@stats.ZoneBOccupied/@stats.ZoneBTotal)
+        </button>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend" id="slot-legend">
+        <div class="legend-item">
+            <span class="legend-color available"></span>
+            <span>Trống</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-color occupied"></span>
+            <span>Đang dùng</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-color warning"></span>
+            <span>Sắp hết hạn</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-color overdue"></span>
+            <span>Quá hạn</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-color maintenance"></span>
+            <span>Bảo trì</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-color cleaning"></span>
+            <span>Chờ vệ sinh</span>
+        </div>
+    </div>
+
+    <!-- Storage Grid -->
+    <div class="card storage-card" id="storage-map-container">
+        @if (isLoading)
+        {
+            <div class="loading-overlay">
+                <div class="loading-spinner"></div>
+                <p>Đang tải dữ liệu...</p>
+            </div>
+        }
+
+        <div class="storage-grid">
+            @foreach (var slot in filteredStorages)
+            {
+                <div class="storage-slot @GetSlotClass(slot)" @onclick="() => ShowSlotDetails(slot)">
+                    <div class="slot-header">
+                        <span class="slot-code">@slot.LocationCode</span>
+                        <span class="slot-status-icon">@GetStatusIcon(slot)</span>
+                    </div>
+                    
+                    @if (slot.State == StorageState.Occupied && !string.IsNullOrEmpty(slot.OccupantName))
+                    {
+                        <div class="slot-content occupied-content">
+                            <div class="occupant-name">@TruncateName(slot.OccupantName)</div>
+                            <div class="days-info @GetDaysClass(slot)">
+                                @if (slot.IsOverdue)
+                                {
+                                    <span class="status-badge overdue-badge">🔥 Quá @(slot.DaysInStorage - slot.WarningThreshold) ngày</span>
+                                }
+                                else if (slot.IsWarning)
+                                {
+                                    <span class="status-badge warning-badge">⏰ Còn @slot.DaysRemaining ngày</span>
+                                }
+                                else
+                                {
+                                    <span class="status-badge normal-badge">📅 @slot.DaysInStorage ngày</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else if (slot.State == StorageState.Maintenance)
+                    {
+                        <div class="slot-content maintenance-content">
+                            <span class="status-icon">🔧</span>
+                            <span class="status-text">Bảo trì</span>
+                        </div>
+                    }
+                    else if (slot.State == StorageState.PendingCleaning)
+                    {
+                        <div class="slot-content cleaning-content">
+                            <span class="status-icon">🧹</span>
+                            <span class="status-text">Chờ vệ sinh</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="slot-content empty-content">
+                            <span class="status-icon">✓</span>
+                            <span class="status-text">Sẵn sàng</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (filteredStorages.Count == 0 && !isLoading)
+        {
+            <div class="no-data">Không có dữ liệu ngăn lưu trữ</div>
+        }
+    </div>
+</div>
+
+<!-- Detail Modal -->
+@if (showDetailModal && selectedSlot != null)
+{
+    <StorageDetailModal Slot="@selectedSlot" 
+                        OnClose="CloseDetailModal"
+                        OnShowQR="ShowQRCode"
+                        OnToggleMaintenance="ToggleMaintenance"
+                        OnConfirmCleaning="ConfirmCleaning"
+                        OnSetDeadline="ShowSetDeadlineDialog" />
+}
+
+<!-- QR Modal -->
+@if (showQRModal && selectedSlot != null)
+{
+    <QRDisplayModal LocationCode="@selectedSlot.LocationCode"
+                    OccupantName="@selectedSlot.OccupantName"
+                    OnClose="CloseQRModal" />
+}
+
+<!-- Alerts Modal -->
+@if (showAlertsModal)
+{
+    <StorageAlertsModal Alerts="@overdueAlerts"
+                        OnClose="CloseAlertsModal"
+                        OnViewSlot="ViewSlotFromAlert" />
+}
+
+<!-- Set Deadline Modal -->
+@if (showDeadlineModal && selectedSlot != null)
+{
+    <SetDeadlineModal StorageId="@selectedSlot.Id"
+                      CurrentDeadline="@selectedSlot.WarningThreshold"
+                      OnClose="CloseDeadlineModal"
+                      OnSaved="OnDeadlineSaved" />
+}
+
+<style>
+    .storage-page {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+
+    .page-title {
+        font-size: 24px;
+        font-weight: 700;
+        color: #f8fafc;
+        margin: 0;
+    }
+
+    .page-subtitle {
+        color: #64748b;
+        font-size: 14px;
+        margin: 4px 0 0 0;
+    }
+
+    .header-right {
+        display: flex;
+        gap: 12px;
+    }
+
+    .btn-icon {
+        margin-right: 6px;
+    }
+
+    /* Stats Overview */
+    .stats-overview {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        background: #1e293b;
+        padding: 16px 20px;
+        border-radius: 12px;
+        border: 1px solid #334155;
+    }
+
+    .stat-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-right: 20px;
+        border-right: 1px solid #334155;
+    }
+
+    .stat-item:last-child {
+        border-right: none;
+    }
+
+    .stat-item.usage {
+        flex: 1;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    .stat-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+    }
+
+    .stat-icon.total { background: rgba(99, 102, 241, 0.2); }
+    .stat-icon.available { background: rgba(16, 185, 129, 0.2); }
+    .stat-icon.occupied { background: rgba(59, 130, 246, 0.2); }
+    .stat-icon.maintenance { background: rgba(245, 158, 11, 0.2); }
+    .stat-icon.overdue { background: rgba(239, 68, 68, 0.2); }
+
+    .stat-info {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .stat-value {
+        font-size: 20px;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+
+    .stat-label {
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .usage-bar {
+        height: 8px;
+        background: #334155;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .usage-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #10b981, #3b82f6);
+        border-radius: 4px;
+        transition: width 0.3s ease;
+    }
+
+    .usage-text {
+        font-size: 12px;
+        color: #94a3b8;
+        text-align: center;
+    }
+
+    /* Zone Tabs */
+    .zone-tabs {
+        display: flex;
+        gap: 8px;
+    }
+
+    .zone-tab {
+        padding: 10px 20px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        color: #94a3b8;
+        font-size: 14px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .zone-tab:hover {
+        border-color: #4f46e5;
+        color: #f8fafc;
+    }
+
+    .zone-tab.active {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: white;
+    }
+
+    /* Legend - Improved colors */
+    .legend {
+        display: flex;
+        gap: 24px;
+        flex-wrap: wrap;
+        padding: 12px 16px;
+        background: rgba(30, 41, 59, 0.5);
+        border-radius: 8px;
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #e2e8f0;
+    }
+
+    .legend-color {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        border: 2px solid;
+    }
+
+    /* Distinct, vibrant colors for each status */
+    .legend-color.available { 
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%); 
+        border-color: #34d399;
+    }
+    .legend-color.occupied { 
+        background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%); 
+        border-color: #38bdf8;
+    }
+    .legend-color.warning { 
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); 
+        border-color: #fbbf24;
+    }
+    .legend-color.overdue { 
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); 
+        border-color: #f87171;
+    }
+    .legend-color.maintenance { 
+        background: linear-gradient(135deg, #a855f7 0%, #9333ea 100%); 
+        border-color: #c084fc;
+    }
+    .legend-color.cleaning { 
+        background: linear-gradient(135deg, #ec4899 0%, #db2777 100%); 
+        border-color: #f472b6;
+    }
+
+    /* Storage Card */
+    .storage-card {
+        position: relative;
+        min-height: 400px;
+    }
+
+    /* Storage Grid */
+    .storage-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 14px;
+        padding: 20px;
+    }
+
+    /* Base Slot Styling */
+    .storage-slot {
+        border-radius: 14px;
+        padding: 14px;
+        cursor: pointer;
+        transition: all 0.25s ease;
+        min-height: 110px;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .storage-slot::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        border-radius: 14px 14px 0 0;
+    }
+
+    .storage-slot:hover {
+        transform: translateY(-4px) scale(1.02);
+        z-index: 10;
+    }
+
+    /* ========== AVAILABLE - Bright Green ========== */
+    .storage-slot.available {
+        background: linear-gradient(180deg, #064e3b 0%, #022c22 100%);
+        border: 2px solid #10b981;
+        box-shadow: 0 0 20px rgba(16, 185, 129, 0.3),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .storage-slot.available::before {
+        background: linear-gradient(90deg, #10b981, #34d399);
+    }
+
+    .storage-slot.available:hover {
+        border-color: #34d399;
+        box-shadow: 0 8px 30px rgba(16, 185, 129, 0.5),
+                    0 0 40px rgba(16, 185, 129, 0.3);
+    }
+
+    .storage-slot.available .slot-code {
+        color: #34d399;
+    }
+
+    .storage-slot.available .empty-content {
+        color: #10b981;
+    }
+
+    .storage-slot.available .status-icon {
+        font-size: 28px;
+        text-shadow: 0 0 10px rgba(16, 185, 129, 0.8);
+    }
+
+    /* ========== OCCUPIED - Cyan/Blue ========== */
+    .storage-slot.occupied {
+        background: linear-gradient(180deg, #0c4a6e 0%, #082f49 100%);
+        border: 2px solid #0ea5e9;
+        box-shadow: 0 0 20px rgba(14, 165, 233, 0.3),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .storage-slot.occupied::before {
+        background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+    }
+
+    .storage-slot.occupied:hover {
+        border-color: #38bdf8;
+        box-shadow: 0 8px 30px rgba(14, 165, 233, 0.5),
+                    0 0 40px rgba(14, 165, 233, 0.3);
+    }
+
+    .storage-slot.occupied .slot-code {
+        color: #38bdf8;
+    }
+
+    /* ========== WARNING - Bright Orange/Amber ========== */
+    .storage-slot.warning {
+        background: linear-gradient(180deg, #78350f 0%, #451a03 100%);
+        border: 2px solid #f59e0b;
+        box-shadow: 0 0 25px rgba(245, 158, 11, 0.4),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        animation: glow-warning 2s ease-in-out infinite;
+    }
+
+    .storage-slot.warning::before {
+        background: linear-gradient(90deg, #f59e0b, #fbbf24);
+    }
+
+    .storage-slot.warning:hover {
+        border-color: #fbbf24;
+        box-shadow: 0 8px 35px rgba(245, 158, 11, 0.6),
+                    0 0 50px rgba(245, 158, 11, 0.4);
+    }
+
+    .storage-slot.warning .slot-code {
+        color: #fbbf24;
+    }
+
+    @@keyframes glow-warning {
+        0%, 100% {
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.3);
+        }
+        50% {
+            box-shadow: 0 0 35px rgba(245, 158, 11, 0.6);
+        }
+    }
+
+    /* ========== OVERDUE - Intense Red with Pulse ========== */
+    .storage-slot.overdue {
+        background: linear-gradient(180deg, #7f1d1d 0%, #450a0a 100%);
+        border: 3px solid #ef4444;
+        box-shadow: 0 0 30px rgba(239, 68, 68, 0.5),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        animation: pulse-overdue 1.5s ease-in-out infinite;
+    }
+
+    .storage-slot.overdue::before {
+        background: linear-gradient(90deg, #ef4444, #f87171);
+        height: 5px;
+    }
+
+    .storage-slot.overdue:hover {
+        border-color: #f87171;
+        box-shadow: 0 8px 40px rgba(239, 68, 68, 0.7),
+                    0 0 60px rgba(239, 68, 68, 0.5);
+    }
+
+    .storage-slot.overdue .slot-code {
+        color: #f87171;
+        font-weight: 800;
+    }
+
+    @@keyframes pulse-overdue {
+        0%, 100% {
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
+            transform: scale(1);
+        }
+        50% {
+            box-shadow: 0 0 40px rgba(239, 68, 68, 0.7),
+                        0 0 60px rgba(239, 68, 68, 0.4);
+            transform: scale(1.02);
+        }
+    }
+
+    /* ========== MAINTENANCE - Purple ========== */
+    .storage-slot.maintenance {
+        background: linear-gradient(180deg, #581c87 0%, #3b0764 100%);
+        border: 2px solid #a855f7;
+        box-shadow: 0 0 20px rgba(168, 85, 247, 0.3),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .storage-slot.maintenance::before {
+        background: linear-gradient(90deg, #a855f7, #c084fc);
+    }
+
+    .storage-slot.maintenance:hover {
+        border-color: #c084fc;
+        box-shadow: 0 8px 30px rgba(168, 85, 247, 0.5),
+                    0 0 40px rgba(168, 85, 247, 0.3);
+    }
+
+    .storage-slot.maintenance .slot-code {
+        color: #c084fc;
+    }
+
+    /* ========== CLEANING - Pink ========== */
+    .storage-slot.cleaning {
+        background: linear-gradient(180deg, #831843 0%, #500724 100%);
+        border: 2px solid #ec4899;
+        box-shadow: 0 0 20px rgba(236, 72, 153, 0.3),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .storage-slot.cleaning::before {
+        background: linear-gradient(90deg, #ec4899, #f472b6);
+    }
+
+    .storage-slot.cleaning:hover {
+        border-color: #f472b6;
+        box-shadow: 0 8px 30px rgba(236, 72, 153, 0.5),
+                    0 0 40px rgba(236, 72, 153, 0.3);
+    }
+
+    .storage-slot.cleaning .slot-code {
+        color: #f472b6;
+    }
+
+    /* Slot Header */
+    .slot-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+
+    .slot-code {
+        font-weight: 700;
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .slot-status-icon {
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        background: rgba(255, 255, 255, 0.15);
+    }
+
+    /* Slot Content */
+    .slot-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    .empty-content {
+        align-items: center;
+        text-align: center;
+        gap: 4px;
+    }
+
+    .empty-content .status-icon {
+        font-size: 24px;
+    }
+
+    .empty-content .status-text {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .maintenance-content,
+    .cleaning-content {
+        align-items: center;
+        text-align: center;
+        gap: 6px;
+    }
+
+    .maintenance-content .status-icon,
+    .cleaning-content .status-icon {
+        font-size: 22px;
+    }
+
+    .maintenance-content .status-text,
+    .cleaning-content .status-text {
+        font-size: 11px;
+        font-weight: 600;
+        color: #e2e8f0;
+        text-transform: uppercase;
+    }
+
+    .occupied-content {
+        gap: 8px;
+    }
+
+    .occupant-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: #f8fafc;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .days-info {
+        margin-top: 4px;
+    }
+
+    .status-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .normal-badge {
+        background: rgba(14, 165, 233, 0.2);
+        color: #7dd3fc;
+    }
+
+    .warning-badge {
+        background: rgba(245, 158, 11, 0.25);
+        color: #fcd34d;
+        animation: blink-warning 1s ease-in-out infinite;
+    }
+
+    .overdue-badge {
+        background: rgba(239, 68, 68, 0.3);
+        color: #fca5a5;
+        font-weight: 700;
+        animation: blink-danger 0.8s ease-in-out infinite;
+    }
+
+    @@keyframes blink-warning {
+        0%, 100% {
+            opacity: 1;
+        }
+        50% {
+            opacity: 0.7;
+        }
+    }
+
+    @@keyframes blink-danger {
+        0%, 100% {
+            opacity: 1;
+            background: rgba(239, 68, 68, 0.3);
+        }
+        50% {
+            opacity: 0.85;
+            background: rgba(239, 68, 68, 0.5);
+        }
+    }
+
+    .loading-overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.95);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+        border-radius: 12px;
+    }
+
+    .no-data {
+        text-align: center;
+        color: #64748b;
+        padding: 60px 20px;
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .storage-grid {
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 10px;
+        }
+
+        .storage-slot {
+            min-height: 100px;
+            padding: 12px;
+        }
+    }
+</style>
+
+@code {
+    private List<StorageMapDto> storages = new();
+    private List<StorageMapDto> filteredStorages = new();
+    private List<StorageAlertDto> overdueAlerts = new();
+    private StorageStatsDto stats = new();
+    
+    private bool isLoading = true;
+    private string selectedZone = "";
+    
+    // Modals
+    private bool showDetailModal = false;
+    private bool showQRModal = false;
+    private bool showAlertsModal = false;
+    private bool showDeadlineModal = false;
+    private StorageMapDto? selectedSlot;
+
+    protected override async Task OnInitializedAsync()
+    {
+        NavService.NavigateToStorage();
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            // Load storage map
+            var mapResult = await StorageService.GetStorageMapAsync();
+            if (mapResult.Success && mapResult.Data != null)
+            {
+                storages = mapResult.Data;
+                ApplyFilter();
+            }
+
+            // Load stats
+            var statsResult = await StorageService.GetStorageStatsAsync();
+            if (statsResult.Success && statsResult.Data != null)
+            {
+                stats = statsResult.Data;
+            }
+
+            // Load alerts
+            var alertsResult = await StorageService.GetOverdueAlertsAsync();
+            if (alertsResult.Success && alertsResult.Data != null)
+            {
+                overdueAlerts = alertsResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi tải dữ liệu: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task RefreshData()
+    {
+        await LoadData();
+        Toast.ShowSuccess("Đã cập nhật dữ liệu!");
+    }
+
+    private void FilterByZoneAll() => FilterByZone("");
+    private void FilterByZoneA() => FilterByZone("A");
+    private void FilterByZoneB() => FilterByZone("B");
+
+    private void FilterByZone(string zone)
+    {
+        selectedZone = zone;
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        if (string.IsNullOrEmpty(selectedZone))
+        {
+            filteredStorages = storages.OrderBy(s => s.LocationCode).ToList();
+        }
+        else
+        {
+            filteredStorages = storages
+                .Where(s => s.Zone == selectedZone)
+                .OrderBy(s => s.LocationCode)
+                .ToList();
+        }
+    }
+
+    private void ShowSlotDetails(StorageMapDto slot)
+    {
+        selectedSlot = slot;
+        showDetailModal = true;
+    }
+
+    private void CloseDetailModal()
+    {
+        showDetailModal = false;
+        selectedSlot = null;
+    }
+
+    private void ShowQRCode()
+    {
+        showDetailModal = false;
+        showQRModal = true;
+    }
+
+    private void CloseQRModal()
+    {
+        showQRModal = false;
+    }
+
+    private void ShowAlertsDialog()
+    {
+        showAlertsModal = true;
+    }
+
+    private void CloseAlertsModal()
+    {
+        showAlertsModal = false;
+    }
+
+    private void ViewSlotFromAlert(int storageId)
+    {
+        var slot = storages.FirstOrDefault(s => s.Id == storageId);
+        if (slot != null)
+        {
+            CloseAlertsModal();
+            ShowSlotDetails(slot);
+        }
+    }
+
+    private void ShowSetDeadlineDialog()
+    {
+        showDetailModal = false;
+        showDeadlineModal = true;
+    }
+
+    private void CloseDeadlineModal()
+    {
+        showDeadlineModal = false;
+    }
+
+    private async Task OnDeadlineSaved()
+    {
+        CloseDeadlineModal();
+        Toast.ShowSuccess("Đã cập nhật thời hạn!");
+        await LoadData();
+    }
+
+    private async Task ToggleMaintenance()
+    {
+        if (selectedSlot == null) return;
+        
+        try
+        {
+            var result = await StorageService.ToggleMaintenanceAsync(selectedSlot.Id, "Bảo trì định kỳ");
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Đã cập nhật trạng thái bảo trì!");
+                CloseDetailModal();
+                await LoadData();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi cập nhật");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    private async Task ConfirmCleaning()
+    {
+        if (selectedSlot == null) return;
+        
+        try
+        {
+            var result = await StorageService.ConfirmCleaningAsync(selectedSlot.Id);
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Đã xác nhận vệ sinh xong!");
+                CloseDetailModal();
+                await LoadData();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi xác nhận");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    // Helper methods
+    private string GetSlotClass(StorageMapDto slot)
+    {
+        return slot.State switch
+        {
+            StorageState.Available => "available",
+            StorageState.Occupied when slot.IsOverdue => "overdue",
+            StorageState.Occupied when slot.IsWarning => "warning",
+            StorageState.Occupied => "occupied",
+            StorageState.Maintenance => "maintenance",
+            StorageState.PendingCleaning => "cleaning",
+            _ => ""
+        };
+    }
+
+    private string GetStatusIcon(StorageMapDto slot)
+    {
+        if (slot.State == StorageState.Occupied && slot.IsOverdue)
+            return "🔥";
+        if (slot.State == StorageState.Occupied && slot.IsWarning)
+            return "⏰";
+            
+        return slot.State switch
+        {
+            StorageState.Available => "✓",
+            StorageState.Occupied => "👤",
+            StorageState.Maintenance => "🔧",
+            StorageState.PendingCleaning => "🧹",
+            _ => "❓"
+        };
+    }
+
+    private string GetDaysClass(StorageMapDto slot)
+    {
+        if (slot.IsOverdue) return "overdue";
+        if (slot.IsWarning) return "warning";
+        return "";
+    }
+
+    private string TruncateName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "";
+        return name.Length > 12 ? name.Substring(0, 12) + "..." : name;
+    }
+}

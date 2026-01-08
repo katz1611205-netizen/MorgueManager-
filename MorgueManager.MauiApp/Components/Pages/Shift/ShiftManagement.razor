@@ -1,0 +1,702 @@
+﻿@page "/shift"
+@inject IShiftService ShiftService
+@inject IUserService UserService
+@inject ToastService Toast
+@inject AuthStateService AuthState
+
+<ProductTour ModuleName="Shift" AutoStart="true" />
+
+<div class="page-container" id="shift-page-container">
+    <!-- Header -->
+    <div class="page-header">
+        <div class="header-left">
+            <h1 class="page-title">📅 Quản lý Lịch trực</h1>
+            <p class="page-subtitle">Lịch trực tuần từ @weekStart.ToString("dd/MM") - @weekEnd.ToString("dd/MM/yyyy")</p>
+        </div>
+        <div class="header-actions" id="shift-actions">
+            <div class="week-nav">
+                <button class="btn btn-secondary" @onclick="PreviousWeek">◀ Tuần trước</button>
+                <button class="btn btn-secondary" @onclick="GoToThisWeek">Tuần này</button>
+                <button class="btn btn-secondary" @onclick="NextWeek">Tuần sau ▶</button>
+            </div>
+            <button class="btn btn-primary" @onclick="ShowAddSchedule" id="add-schedule-button">
+                <span>➕</span> Thêm lịch trực
+            </button>
+        </div>
+    </div>
+
+    <!-- Quick Stats -->
+    <div class="stats-grid" id="shift-stats">
+        <div class="stat-card">
+            <div class="stat-icon">📋</div>
+            <div class="stat-info">
+                <span class="stat-value">@schedules.Count</span>
+                <span class="stat-label">Lịch tuần này</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">✅</div>
+            <div class="stat-info">
+                <span class="stat-value">@schedules.Count(s => s.IsCheckedIn)</span>
+                <span class="stat-label">Đã check-in</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon">👥</div>
+            <div class="stat-info">
+                <span class="stat-value">@users.Count</span>
+                <span class="stat-label">Nhân viên</span>
+            </div>
+        </div>
+        <div class="stat-card today">
+            <div class="stat-icon">🕐</div>
+            <div class="stat-info">
+                <span class="stat-value">@todaySchedules.Count</span>
+                <span class="stat-label">Ca hôm nay</span>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <LoadingSpinner />
+    }
+    else
+    {
+        <!-- Calendar View -->
+        <div class="calendar-container" id="calendar-view">
+            <div class="calendar-header">
+                @foreach (var day in weekDays)
+                {
+                    <div class="calendar-day-header @(day.Date == DateTime.Today ? "today" : "")">
+                        <span class="day-name">@day.ToString("ddd")</span>
+                        <span class="day-date">@day.ToString("dd/MM")</span>
+                    </div>
+                }
+            </div>
+
+            <div class="calendar-body">
+                @foreach (var day in weekDays)
+                {
+                    var daySchedules = GetSchedulesForDay(day);
+                    <div class="calendar-day @(day.Date == DateTime.Today ? "today" : "") @(day.Date < DateTime.Today ? "past" : "")">
+                        @if (daySchedules.Any())
+                        {
+                            @foreach (var schedule in daySchedules)
+                            {
+                                <div class="schedule-card @GetScheduleStatusClass(schedule)" 
+                                     @onclick="() => ShowScheduleDetails(schedule)">
+                                    <div class="schedule-shift">
+                                        <span class="shift-icon">@schedule.ShiftIcon</span>
+                                        <span class="shift-name">@schedule.ShiftName</span>
+                                    </div>
+                                    <div class="schedule-user">@schedule.UserFullName</div>
+                                    <div class="schedule-time">@schedule.DisplayShiftTime</div>
+                                    @if (schedule.IsCheckedIn)
+                                    {
+                                        <span class="schedule-badge checked-in">✅ Đã vào ca</span>
+                                    }
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="no-schedule">
+                                <span>Chưa có lịch</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Today's Shifts Section -->
+        @if (todaySchedules.Any())
+        {
+            <div class="card today-section" id="today-shifts">
+                <div class="card-header">
+                    <h3 class="card-title">🕐 Ca trực hôm nay (@DateTime.Today.ToString("dd/MM/yyyy"))</h3>
+                </div>
+                <div class="card-body">
+                    <div class="today-grid">
+                        @foreach (var schedule in todaySchedules)
+                        {
+                            <div class="today-card @GetScheduleStatusClass(schedule)">
+                                <div class="today-header">
+                                    <span class="today-shift">@schedule.ShiftIcon @schedule.ShiftName</span>
+                                    <span class="today-time">@schedule.DisplayShiftTime</span>
+                                </div>
+                                <div class="today-user">
+                                    <span class="user-avatar">👤</span>
+                                    <span>@schedule.UserFullName</span>
+                                </div>
+                                <div class="today-status">
+                                    @if (schedule.IsCheckedOut)
+                                    {
+                                        <span class="status checked-out">✅ Đã hoàn thành</span>
+                                    }
+                                    else if (schedule.IsCheckedIn)
+                                    {
+                                        <span class="status checked-in">🟢 Đang trực</span>
+                                        @if (AuthState.CurrentUser?.Id == schedule.UserId)
+                                        {
+                                            <button class="btn btn-sm btn-warning" @onclick="() => CheckOut(schedule)">
+                                                Check-out
+                                            </button>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="status pending">⏳ Chờ check-in</span>
+                                        @if (AuthState.CurrentUser?.Id == schedule.UserId)
+                                        {
+                                            <button class="btn btn-sm btn-primary" @onclick="() => CheckIn(schedule)">
+                                                Check-in
+                                            </button>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+<!-- Add Schedule Modal -->
+@if (showAddScheduleModal)
+{
+    <AddScheduleModal Shifts="shifts" 
+                      Users="users" 
+                      OnClose="CloseAddScheduleModal" 
+                      OnScheduleCreated="OnScheduleCreated" />
+}
+
+<!-- Schedule Details Modal -->
+@if (showDetailsModal && selectedSchedule != null)
+{
+    <ShiftDetailsModal Schedule="selectedSchedule" 
+                       OnClose="CloseDetailsModal" 
+                       OnDeleted="OnScheduleDeleted" />
+}
+
+<style>
+    .page-container {
+        padding: 24px;
+    }
+
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 24px;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+
+    .page-title {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    .page-subtitle {
+        color: var(--text-secondary);
+        margin: 4px 0 0 0;
+    }
+
+    .header-actions {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+
+    .week-nav {
+        display: flex;
+        gap: 4px;
+    }
+
+    /* Stats Grid */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    .stat-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .stat-card.today {
+        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        border: none;
+    }
+
+    .stat-icon {
+        font-size: 32px;
+    }
+
+    .stat-value {
+        display: block;
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--text-primary);
+    }
+
+    .stat-card.today .stat-value,
+    .stat-card.today .stat-label {
+        color: white;
+    }
+
+    .stat-label {
+        font-size: 13px;
+        color: var(--text-secondary);
+    }
+
+    /* Calendar */
+    .calendar-container {
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        overflow: hidden;
+        margin-bottom: 24px;
+    }
+
+    .calendar-header {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        background: var(--bg-secondary);
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .calendar-day-header {
+        padding: 12px;
+        text-align: center;
+        border-right: 1px solid var(--border-color);
+    }
+
+    .calendar-day-header:last-child {
+        border-right: none;
+    }
+
+    .calendar-day-header.today {
+        background: var(--primary-color);
+        color: white;
+    }
+
+    .day-name {
+        display: block;
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 12px;
+    }
+
+    .day-date {
+        display: block;
+        font-size: 14px;
+        margin-top: 4px;
+    }
+
+    .calendar-body {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        min-height: 300px;
+    }
+
+    .calendar-day {
+        padding: 8px;
+        border-right: 1px solid var(--border-color);
+        min-height: 150px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .calendar-day:last-child {
+        border-right: none;
+    }
+
+    .calendar-day.today {
+        background: rgba(79, 70, 229, 0.1);
+    }
+
+    .calendar-day.past {
+        opacity: 0.6;
+    }
+
+    /* Schedule Card */
+    .schedule-card {
+        background: var(--bg-secondary);
+        border-radius: 8px;
+        padding: 10px;
+        cursor: pointer;
+        transition: all 0.2s;
+        border-left: 3px solid var(--primary-color);
+    }
+
+    .schedule-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+
+    .schedule-card.completed {
+        border-left-color: #10b981;
+        opacity: 0.8;
+    }
+
+    .schedule-card.in-progress {
+        border-left-color: #f59e0b;
+    }
+
+    .schedule-shift {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+        font-size: 13px;
+        color: var(--text-primary);
+    }
+
+    .shift-icon {
+        font-size: 16px;
+    }
+
+    .schedule-user {
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-top: 4px;
+    }
+
+    .schedule-time {
+        font-size: 11px;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+
+    .schedule-badge {
+        display: inline-block;
+        font-size: 10px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        margin-top: 6px;
+    }
+
+    .schedule-badge.checked-in {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .no-schedule {
+        text-align: center;
+        padding: 20px;
+        color: var(--text-muted);
+        font-size: 12px;
+    }
+
+    /* Today Section */
+    .today-section {
+        margin-top: 24px;
+    }
+
+    .today-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 16px;
+    }
+
+    .today-card {
+        background: var(--bg-secondary);
+        border-radius: 12px;
+        padding: 16px;
+        border-left: 4px solid var(--primary-color);
+    }
+
+    .today-card.completed {
+        border-left-color: #10b981;
+    }
+
+    .today-card.in-progress {
+        border-left-color: #f59e0b;
+    }
+
+    .today-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+    }
+
+    .today-shift {
+        font-weight: 600;
+        font-size: 16px;
+    }
+
+    .today-time {
+        font-size: 13px;
+        color: var(--text-secondary);
+    }
+
+    .today-user {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .user-avatar {
+        font-size: 24px;
+    }
+
+    .today-status {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .status {
+        font-size: 13px;
+        padding: 4px 10px;
+        border-radius: 20px;
+    }
+
+    .status.checked-in {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .status.checked-out {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+
+    .status.pending {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .btn-sm {
+        padding: 6px 12px;
+        font-size: 12px;
+    }
+
+    @@media (max-width: 1024px) {
+        .stats-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .calendar-header,
+        .calendar-body {
+            grid-template-columns: repeat(7, minmax(80px, 1fr));
+            overflow-x: auto;
+        }
+    }
+</style>
+
+@code {
+    private List<ScheduleDto> schedules = new();
+    private List<ScheduleDto> todaySchedules = new();
+    private List<Shift> shifts = new();
+    private List<AppUser> users = new();
+    private bool isLoading = true;
+
+    private DateTime weekStart;
+    private DateTime weekEnd;
+    private List<DateTime> weekDays = new();
+
+    // Modals
+    private bool showAddScheduleModal = false;
+    private bool showDetailsModal = false;
+    private ScheduleDto? selectedSchedule;
+
+    protected override async Task OnInitializedAsync()
+    {
+        SetCurrentWeek();
+        await LoadData();
+    }
+
+    private void SetCurrentWeek()
+    {
+        var today = DateTime.Today;
+        int diff = (7 + (today.DayOfWeek - DayOfWeek.Monday)) % 7;
+        weekStart = today.AddDays(-diff);
+        weekEnd = weekStart.AddDays(6);
+        weekDays = Enumerable.Range(0, 7).Select(i => weekStart.AddDays(i)).ToList();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            // Load shifts
+            var shiftsResult = await ShiftService.GetAllShiftsAsync();
+            if (shiftsResult.Success && shiftsResult.Data != null)
+            {
+                shifts = shiftsResult.Data;
+            }
+
+            // Load users
+            var usersResult = await UserService.GetAllUsersAsync();
+            if (usersResult.Success && usersResult.Data != null)
+            {
+                users = usersResult.Data;
+            }
+
+            // Load schedules for this week
+            var schedulesResult = await ShiftService.GetSchedulesByDateRangeAsync(weekStart, weekEnd);
+            if (schedulesResult.Success && schedulesResult.Data != null)
+            {
+                schedules = schedulesResult.Data;
+            }
+
+            // Load today's schedules
+            var todayResult = await ShiftService.GetTodaySchedulesAsync();
+            if (todayResult.Success && todayResult.Data != null)
+            {
+                todaySchedules = todayResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi tải dữ liệu: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void PreviousWeek()
+    {
+        weekStart = weekStart.AddDays(-7);
+        weekEnd = weekEnd.AddDays(-7);
+        weekDays = Enumerable.Range(0, 7).Select(i => weekStart.AddDays(i)).ToList();
+        _ = LoadData();
+    }
+
+    private void NextWeek()
+    {
+        weekStart = weekStart.AddDays(7);
+        weekEnd = weekEnd.AddDays(7);
+        weekDays = Enumerable.Range(0, 7).Select(i => weekStart.AddDays(i)).ToList();
+        _ = LoadData();
+    }
+
+    private void GoToThisWeek()
+    {
+        SetCurrentWeek();
+        _ = LoadData();
+    }
+
+    private List<ScheduleDto> GetSchedulesForDay(DateTime date)
+    {
+        return schedules.Where(s => s.Date.Date == date.Date).ToList();
+    }
+
+    private string GetScheduleStatusClass(ScheduleDto schedule)
+    {
+        if (schedule.IsCheckedOut) return "completed";
+        if (schedule.IsCheckedIn) return "in-progress";
+        return "";
+    }
+
+    private void ShowAddSchedule()
+    {
+        showAddScheduleModal = true;
+    }
+
+    private void CloseAddScheduleModal()
+    {
+        showAddScheduleModal = false;
+    }
+
+    private async Task OnScheduleCreated()
+    {
+        showAddScheduleModal = false;
+        Toast.ShowSuccess("Đã tạo lịch trực thành công!");
+        await LoadData();
+    }
+
+    private void ShowScheduleDetails(ScheduleDto schedule)
+    {
+        selectedSchedule = schedule;
+        showDetailsModal = true;
+    }
+
+    private void CloseDetailsModal()
+    {
+        showDetailsModal = false;
+        selectedSchedule = null;
+    }
+
+    private async Task OnScheduleDeleted()
+    {
+        showDetailsModal = false;
+        selectedSchedule = null;
+        Toast.ShowSuccess("Đã xóa lịch trực!");
+        await LoadData();
+    }
+
+    private async Task CheckIn(ScheduleDto schedule)
+    {
+        try
+        {
+            var request = new CheckInOutRequest
+            {
+                ScheduleId = schedule.ScheduleId,
+                Timestamp = DateTime.Now
+            };
+            var result = await ShiftService.CheckInAsync(request);
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Check-in thành công!");
+                await LoadData();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi check-in");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    private async Task CheckOut(ScheduleDto schedule)
+    {
+        try
+        {
+            var request = new CheckInOutRequest
+            {
+                ScheduleId = schedule.ScheduleId,
+                Timestamp = DateTime.Now
+            };
+            var result = await ShiftService.CheckOutAsync(request);
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Check-out thành công!");
+                await LoadData();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Lỗi check-out");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+}

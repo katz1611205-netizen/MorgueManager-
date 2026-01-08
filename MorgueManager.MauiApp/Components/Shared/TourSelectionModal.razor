@@ -1,0 +1,564 @@
+﻿@using MorgueManager.Core.DTOs
+@using MorgueManager.Core.Interfaces.Services
+@inject ITourService TourService
+@inject TourStateService TourState
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+@inject ToastService Toast
+
+<div class="modal-overlay" @onclick="HandleOverlayClick">
+    <div class="modal-content tour-selection-modal" @onclick:stopPropagation="true">
+        <!-- Header -->
+        <div class="modal-header">
+            <h2 class="modal-title">
+                <span class="title-icon">🎓</span>
+                Hướng dẫn sử dụng
+            </h2>
+            <button class="close-btn" @onclick="OnClose">✕</button>
+        </div>
+
+        <!-- Body -->
+        <div class="modal-body">
+            @if (isLoading)
+            {
+                <div class="loading-state">
+                    <div class="loading-spinner"></div>
+                    <p>Đang tải...</p>
+                </div>
+            }
+            else
+            {
+                <div class="tour-intro">
+                    <p>Chọn module bạn muốn xem hướng dẫn. Mỗi hướng dẫn sẽ giúp bạn hiểu cách sử dụng các tính năng của module đó.</p>
+                </div>
+
+                <div class="tour-list">
+                    @foreach (var tour in availableTours)
+                    {
+                        var progress = userProgresses.FirstOrDefault(p => p.ModuleName == tour.ModuleName);
+                        var isCompleted = progress?.IsCompleted ?? false;
+                        var completionPercentage = progress != null && tour.TotalSteps > 0 
+                            ? (progress.CompletedSteps.Count * 100 / tour.TotalSteps) 
+                            : 0;
+
+                        <div class="tour-item @(isCompleted ? "completed" : "")">
+                            <div class="tour-icon-large">@GetModuleIcon(tour.ModuleName)</div>
+                            <div class="tour-details">
+                                <div class="tour-header-row">
+                                    <h3 class="tour-name">@tour.Title</h3>
+                                    @if (isCompleted)
+                                    {
+                                        <span class="completed-badge">✓ Đã hoàn thành</span>
+                                    }
+                                </div>
+                                <p class="tour-description">@tour.Description</p>
+                                <div class="tour-meta">
+                                    <span class="tour-steps">📝 @tour.TotalSteps bước</span>
+                                    @if (progress != null && !isCompleted)
+                                    {
+                                        <span class="tour-progress-text">• Đã xem @progress.CompletedSteps.Count/@tour.TotalSteps</span>
+                                    }
+                                </div>
+                                
+                                @if (!isCompleted && completionPercentage > 0 && completionPercentage < 100)
+                                {
+                                    <div class="progress-bar-container">
+                                        <div class="progress-bar-fill" style="width: @(completionPercentage)%;"></div>
+                                    </div>
+                                }
+                            </div>
+                            <div class="tour-actions">
+                                <button class="btn-start-tour" @onclick="() => StartTour(tour.ModuleName)">
+                                    @if (isCompleted)
+                                    {
+                                        <span>🔄 Xem lại</span>
+                                    }
+                                    else if (progress != null && completionPercentage > 0)
+                                    {
+                                        <span>▶️ Tiếp tục</span>
+                                    }
+                                    else
+                                    {
+                                        <span>▶️ Bắt đầu</span>
+                                    }
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Footer -->
+        <div class="modal-footer">
+            <button class="btn btn-secondary" @onclick="ResetAllTours">
+                🔄 Reset tất cả
+            </button>
+            <button class="btn btn-primary" @onclick="OnClose">
+                Đóng
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.75);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10001;
+        backdrop-filter: blur(4px);
+        animation: fadeIn 0.2s ease;
+    }
+
+    @@keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    .tour-selection-modal {
+        background: #1e293b;
+        border: 2px solid #4f46e5;
+        border-radius: 20px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8),
+                    0 0 30px rgba(79, 70, 229, 0.4);
+        max-width: 800px;
+        width: 90%;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        animation: slideIn 0.3s ease-out;
+    }
+
+    @@keyframes slideIn {
+        from {
+            opacity: 0;
+            transform: translateY(-30px) scale(0.95);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 24px 28px;
+        border-bottom: 1px solid #334155;
+    }
+
+    .modal-title {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0;
+        font-size: 22px;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+
+    .title-icon {
+        font-size: 28px;
+    }
+
+    .close-btn {
+        width: 36px;
+        height: 36px;
+        border: none;
+        background: rgba(239, 68, 68, 0.15);
+        border-radius: 10px;
+        color: #ef4444;
+        font-size: 20px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+    }
+
+    .close-btn:hover {
+        background: rgba(239, 68, 68, 0.25);
+        transform: scale(1.1);
+    }
+
+    .modal-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 24px 28px;
+    }
+
+    .loading-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 60px 20px;
+        color: #94a3b8;
+    }
+
+    .loading-spinner {
+        width: 40px;
+        height: 40px;
+        border: 3px solid #334155;
+        border-top-color: #4f46e5;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        margin-bottom: 16px;
+    }
+
+    @@keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+
+    .tour-intro {
+        margin-bottom: 24px;
+        padding: 16px 20px;
+        background: rgba(79, 70, 229, 0.1);
+        border-left: 4px solid #4f46e5;
+        border-radius: 10px;
+        color: #cbd5e1;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .tour-intro p {
+        margin: 0;
+    }
+
+    .tour-list {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .tour-item {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 20px;
+        background: #0f172a;
+        border: 2px solid #334155;
+        border-radius: 16px;
+        transition: all 0.3s ease;
+    }
+
+    .tour-item:hover {
+        border-color: #4f46e5;
+        transform: translateX(4px);
+        box-shadow: 0 4px 20px rgba(79, 70, 229, 0.2);
+    }
+
+    .tour-item.completed {
+        border-color: #10b981;
+        background: rgba(16, 185, 129, 0.05);
+    }
+
+    .tour-icon-large {
+        font-size: 42px;
+        min-width: 60px;
+        height: 60px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(79, 70, 229, 0.15);
+        border-radius: 14px;
+    }
+
+    .tour-item.completed .tour-icon-large {
+        background: rgba(16, 185, 129, 0.15);
+    }
+
+    .tour-details {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .tour-header-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 8px;
+    }
+
+    .tour-name {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+        color: #f8fafc;
+    }
+
+    .completed-badge {
+        padding: 4px 12px;
+        background: rgba(16, 185, 129, 0.2);
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #10b981;
+    }
+
+    .tour-description {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        color: #94a3b8;
+        line-height: 1.5;
+    }
+
+    .tour-meta {
+        display: flex;
+        gap: 12px;
+        font-size: 13px;
+        color: #64748b;
+    }
+
+    .tour-steps {
+        font-weight: 500;
+    }
+
+    .tour-progress-text {
+        color: #4f46e5;
+        font-weight: 500;
+    }
+
+    .progress-bar-container {
+        margin-top: 10px;
+        height: 6px;
+        background: #334155;
+        border-radius: 3px;
+        overflow: hidden;
+    }
+
+    .progress-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #4f46e5 0%, #6366f1 100%);
+        border-radius: 3px;
+        transition: width 0.3s ease;
+    }
+
+    .tour-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .btn-start-tour {
+        padding: 12px 24px;
+        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+        border: none;
+        border-radius: 10px;
+        color: white;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .btn-start-tour:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(79, 70, 229, 0.4);
+    }
+
+    .tour-item.completed .btn-start-tour {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 20px 28px;
+        border-top: 1px solid #334155;
+    }
+
+    .btn {
+        padding: 12px 24px;
+        border: none;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-secondary {
+        background: #334155;
+        color: #cbd5e1;
+    }
+
+    .btn-secondary:hover {
+        background: #475569;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+        color: white;
+    }
+
+    .btn-primary:hover {
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
+    }
+
+    /* Scrollbar styling */
+    .modal-body::-webkit-scrollbar {
+        width: 8px;
+    }
+
+    .modal-body::-webkit-scrollbar-track {
+        background: #0f172a;
+    }
+
+    .modal-body::-webkit-scrollbar-thumb {
+        background: #4f46e5;
+        border-radius: 4px;
+    }
+
+    .modal-body::-webkit-scrollbar-thumb:hover {
+        background: #6366f1;
+    }
+</style>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private List<TourDto> availableTours = new();
+    private List<UserTourProgressDto> userProgresses = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            if (AuthState.CurrentUser == null) return;
+
+            // Load all tours
+            var toursResult = await TourService.GetAllToursAsync();
+            if (toursResult.Success && toursResult.Data != null)
+            {
+                availableTours = toursResult.Data;
+            }
+
+            // Load user progress
+            var progressResult = await TourService.GetAllUserProgressAsync(AuthState.CurrentUser.Id);
+            if (progressResult.Success && progressResult.Data != null)
+            {
+                userProgresses = progressResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi tải dữ liệu: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task StartTour(string moduleName)
+    {
+        if (AuthState.CurrentUser == null) return;
+
+        try
+        {
+            // Navigate to module page first
+            var path = moduleName.ToLower() switch
+            {
+                "dashboard" => "/",
+                "storage" => "/storage",
+                "corpse" => "/corpse",
+                "reports" => "/reports",
+                "shift" => "/shift",
+                "admin" => "/admin",
+                _ => "/"
+            };
+
+            // Start tour with force restart
+            var result = await TourService.StartTourAsync(
+                AuthState.CurrentUser.Id,
+                new StartTourRequest { ModuleName = moduleName, ForceRestart = true }
+            );
+
+            if (result.Success && result.Data?.Tour != null)
+            {
+                // Close modal
+                await OnClose.InvokeAsync();
+
+                // Navigate to page
+                Navigation.NavigateTo(path);
+
+                // Start tour in TourState (ProductTour component will pick it up)
+                TourState.StartTour(result.Data.Tour, 0);
+
+                Toast.ShowSuccess($"Bắt đầu hướng dẫn {moduleName}!");
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể bắt đầu tour");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    private async Task ResetAllTours()
+    {
+        if (AuthState.CurrentUser == null) return;
+
+        try
+        {
+            var result = await TourService.ResetTourAsync(
+                AuthState.CurrentUser.Id,
+                new ResetTourRequest { ResetAllModules = true }
+            );
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess("Đã reset tất cả hướng dẫn!");
+                await LoadData(); // Reload data
+            }
+            else
+            {
+                Toast.ShowError("Không thể reset tours");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    private void HandleOverlayClick()
+    {
+        OnClose.InvokeAsync();
+    }
+
+    private string GetModuleIcon(string moduleName)
+    {
+        return moduleName switch
+        {
+            "Dashboard" => "🏠",
+            "Storage" => "🗄️",
+            "Corpse" => "👤",
+            "Reports" => "📊",
+            "Shift" => "📅",
+            "Admin" => "⚙️",
+            _ => "📋"
+        };
+    }
+}
